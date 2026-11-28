@@ -1,0 +1,487 @@
+@import "tailwindcss";
+
+:root {
+  /* Material 3 Expressive Typography Scale */
+  --font-heading: 'Bricolage Grotesque', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Material 3 Expressive Warm Apricot Tonal Color System (WCAG AA Verified) */
+  --md-sys-color-surface: #FFF8F3;
+  --md-sys-color-surface-container-lowest: #FFFFFF;
+  --md-sys-color-surface-container-low: #FFF2E9;
+  --md-sys-color-surface-container: #FCECE1;
+  --md-sys-color-surface-container-high: #F6E2D4;
+  --md-sys-color-surface-container-highest: #EFE0D5;
+
+  --md-sys-color-primary: #F47F55;
+  --md-sys-color-primary-strong: #A9532F;
+  --md-sys-color-on-primary: #30251F;
+  --md-sys-color-primary-container: #FFE1D0;
+  --md-sys-color-on-primary-container: #783D28;
+
+  --md-sys-color-secondary-container: #FFF0E5;
+  --md-sys-color-on-secondary-container: #30251F;
+  --md-sys-color-tertiary-container: #E6F4EC;
+  --md-sys-color-on-tertiary-container: #2E6F4E;
+
+  --md-sys-color-outline: #947B6E;
+  --md-sys-color-outline-variant: #EBD6C8;
+
+  /* Material 3 Expressive Shape Scale */
+  --md-sys-shape-corner-small: 12px;
+  --md-sys-shape-corner-medium: 16px;
+  --md-sys-shape-corner-large: 20px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  /* Backward-compatible Warm Apricot Studio Tokens */
+  --bg-canvas: var(--md-sys-color-surface);
+  --bg-surface-elevated: var(--md-sys-color-surface-container-lowest);
+  --bg-surface-tinted: var(--md-sys-color-secondary-container);
+  --bg-surface-recessed: var(--md-sys-color-surface-container-highest);
+  --bg-surface-media-well: #241B17;
+
+  --ink-primary: #30251F;
+  --ink-secondary: #7A6459;
+  --ink-tertiary: #6E584E;
+  --ink-accent-terracotta: #783D28;
+  --ink-accent-rust: #A9532F;
+
+  --accent-primary: #F47F55;
+  --accent-primary-hover: #DF6842;
+  --accent-soft-fill: #FFE1D0;
+
+  --border-subtle: #F0DED2;
+  --border-strong: #E5CFC0;
+  --border-interactive: #947B6E;
+  --border-focus: #DF6842;
+
+  /* Semantic Status Tokens (WCAG AA Verified) */
+  --status-success-fg: #2E6F4E;
+  --status-success-bg: #E6F4EC;
+  --status-success-border: #B8E2C8;
+
+  --status-warning-fg: #8C4F0F;
+  --status-warning-bg: #FEF3C7;
+  --status-warning-border: #F5D0A9;
+
+  --status-danger-fg: #A84436;
+  --status-danger-bg: #FBEAE5;
+  --status-danger-border: #F5C2B8;
+
+  /* Obsidian Dark IDE Tokens */
+  --ide-bg-canvas: #141416;
+  --ide-bg-chrome: #1A1A1F;
+  --ide-bg-control: #232329;
+  --ide-bg-active: #2E2E36;
+  --ide-border-subtle: #27272D;
+  --ide-border-strong: #3F3F46;
+  --ide-border-interactive: #62626E;
+  --ide-ink-primary: #E4E4E7;
+  --ide-ink-secondary: #A1A1AA;
+  --ide-ink-muted: #9E9EA8;
+
+  /* Radius & Soft Tonal Elevation */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --shadow-card: 0 2px 10px rgba(48, 37, 31, 0.04);
+  --shadow-float: 0 10px 30px rgba(48, 37, 31, 0.09);
+  --shadow-modal: 0 24px 60px rgba(48, 37, 31, 0.18);
+
+  /* Material 3 Expressive Motion Curves */
+  --motion-fast: 180ms;
+  --motion-base: 260ms;
+  --motion-slow: 360ms;
+  --ease-m3-expressive-spatial: cubic-bezier(0.34, 1.48, 0.64, 1);
+  --ease-m3-expressive-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-snappy: var(--ease-m3-expressive-standard);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-body), -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--md-sys-color-surface);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-heading {
+    font-family: var(--font-heading), sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono), monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Pointer affordance for all enabled interactive controls */
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* High-contrast M3 Expressive focus ring */
+  :focus-visible {
+    outline: 2.5px solid var(--border-focus);
+    outline-offset: 2px;
+  }
+
+  /* M3 Expressive tactile spring feedback on interactive buttons */
+  button:not(:disabled),
+  summary {
+    transition-property: transform, border-radius, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-m3-expressive-spatial);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.965);
+  }
+}
+
+/* Material 3 Expressive Shape-Morphing Interactive Classes */
+.m3-morph-pill {
+  border-radius: 9999px;
+  transition:
+    transform 200ms var(--ease-m3-expressive-spatial),
+    border-radius 220ms var(--ease-m3-expressive-spatial),
+    background-color 180ms var(--ease-m3-expressive-standard),
+    border-color 180ms var(--ease-m3-expressive-standard),
+    color 180ms var(--ease-m3-expressive-standard),
+    box-shadow 200ms var(--ease-m3-expressive-standard);
+}
+
+.m3-morph-pill:not(:disabled):active {
+  border-radius: 14px;
+  transform: scale(0.965);
+}
+
+.m3-fab {
+  border-radius: 20px;
+  transition:
+    transform 240ms var(--ease-m3-expressive-spatial),
+    border-radius 240ms var(--ease-m3-expressive-spatial),
+    background-color 180ms var(--ease-m3-expressive-standard),
+    box-shadow 220ms var(--ease-m3-expressive-standard);
+}
+
+.m3-fab:not(:disabled):hover {
+  border-radius: 26px;
+  transform: translateY(-1.5px) scale(1.015);
+}
+
+.m3-fab:not(:disabled):active {
+  border-radius: 14px;
+  transform: translateY(0) scale(0.955);
+}
+
+/* M3 Expressive Tonal Surface Card & Lift */
+.m3-card-expressive,
+.pebble-card-lift {
+  transition:
+    transform 260ms var(--ease-m3-expressive-spatial),
+    border-radius 260ms var(--ease-m3-expressive-spatial),
+    box-shadow 220ms var(--ease-m3-expressive-standard),
+    border-color 200ms var(--ease-m3-expressive-standard),
+    background-color 180ms var(--ease-m3-expressive-standard);
+}
+
+.m3-card-expressive:hover,
+.pebble-card-lift:hover {
+  transform: translateY(-3px);
+}
+
+.m3-card-expressive:active,
+.pebble-card-lift:active {
+  transform: translateY(-0.5px) scale(0.985);
+}
+
+/* Material 3 Ink Ripple Wave */
+@keyframes m3-ripple-expand {
+  0% {
+    transform: scale(0);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1);
+    opacity: 0.28;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 0;
+  }
+}
+
+.m3-ripple-wave {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  transform: scale(0);
+  animation: m3-ripple-expand 540ms var(--ease-m3-expressive-standard) forwards;
+}
+
+/* Material 3 Expressive Wavy Progress Keyframe */
+@keyframes m3-wave-slide {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.m3-wavy-track {
+  width: 200%;
+  animation: m3-wave-slide 1.5s linear infinite;
+}
+
+/* M3 Expressive Modal, Popover, View, and Bubble Spring Keyframes */
+@keyframes pebble-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pebble-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pebble-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pebble-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pebble-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pebble-modal-backdrop {
+  animation: pebble-backdrop-in 200ms var(--ease-m3-expressive-standard) both;
+}
+
+.pebble-modal-surface {
+  border-radius: 28px !important;
+  box-shadow: var(--shadow-modal);
+  animation: pebble-modal-in 320ms var(--ease-m3-expressive-spatial) both;
+}
+
+.pebble-popover-enter {
+  transform-origin: top;
+  animation: pebble-popover-in 240ms var(--ease-m3-expressive-spatial) both;
+}
+
+.pebble-view-enter {
+  animation: pebble-view-in 300ms var(--ease-m3-expressive-spatial) both;
+}
+
+.pebble-bubble-enter {
+  animation: pebble-bubble-in 280ms var(--ease-m3-expressive-spatial) both;
+}
+
+/* Smooth Expressive Height Interpolation for Expandable Disclosures */
+.pebble-disclosure-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 300ms var(--ease-m3-expressive-spatial),
+    opacity 200ms var(--ease-m3-expressive-standard);
+}
+
+.pebble-disclosure-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.pebble-disclosure-inner {
+  overflow: hidden;
+}
+
+/* Material 3 Expressive Tall-Handle Range Slider */
+input[type="range"].apricot-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 9999px;
+  outline: none;
+  background: #F5E6DC;
+}
+
+input[type="range"].apricot-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #A9532F;
+  border: 2px solid #FFF8F3;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(48, 37, 31, 0.22);
+  transition: transform 200ms var(--ease-m3-expressive-spatial), background-color 150ms ease;
+}
+
+input[type="range"].apricot-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12, 1.06);
+  background: #DF6842;
+}
+
+input[type="range"].apricot-slider::-moz-range-thumb {
+  width: 8px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #A9532F;
+  border: 2px solid #FFF8F3;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(48, 37, 31, 0.22);
+}
+
+/* Warm Apricot Skeleton Shimmer System */
+@keyframes pebble-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.pebble-skeleton {
+  background-color: #F3E6DE;
+  background-image: linear-gradient(
+    90deg,
+    #F3E6DE 0%,
+    #FFF8F3 50%,
+    #F3E6DE 100%
+  );
+  background-size: 200% 100%;
+  animation: pebble-shimmer 1.4s ease-in-out infinite;
+}
+
+.pebble-skeleton-warm {
+  background-color: #F0DED2;
+  background-image: linear-gradient(
+    90deg,
+    #F0DED2 0%,
+    #FFF8F3 50%,
+    #F0DED2 100%
+  );
+  background-size: 200% 100%;
+  animation: pebble-shimmer 1.4s ease-in-out infinite;
+}
+
+.pebble-skeleton-dark {
+  background-color: #4A3A31;
+  background-image: linear-gradient(
+    90deg,
+    #4A3A31 0%,
+    #5A483D 50%,
+    #4A3A31 100%
+  );
+  background-size: 200% 100%;
+  animation: pebble-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  button:not(:disabled):active,
+  .m3-fab:hover,
+  .m3-fab:active,
+  .m3-morph-pill:active,
+  .m3-card-expressive:hover,
+  .m3-card-expressive:active,
+  .pebble-card-lift:hover,
+  .pebble-card-lift:active {
+    transform: none !important;
+  }
+
+  .m3-wavy-track {
+    animation: none !important;
+  }
+
+  .pebble-skeleton {
+    animation: none !important;
+    background-image: none !important;
+    background-color: #F3E6DE !important;
+  }
+
+  .pebble-skeleton-warm {
+    animation: none !important;
+    background-image: none !important;
+    background-color: #F0DED2 !important;
+  }
+
+  .pebble-skeleton-dark {
+    animation: none !important;
+    background-image: none !important;
+    background-color: #4A3A31 !important;
+  }
+}
+
+/* Long-thread offscreen layout containment */
+.pebble-chat-bubble-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 96px;
+}

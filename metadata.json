@@ -1,0 +1,6 @@
+{
+  "name": "Pebble: Warm Apricot BYOK AI Studio",
+  "description": "Security-first Bring-Your-Own-Key multi-workspace AI studio with Code IDE, multimodal generation, and zero-knowledge storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
