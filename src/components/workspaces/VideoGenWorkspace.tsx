@@ -21,7 +21,6 @@ import {
 import {
   UserModelProfile,
   DecryptedSecretBundle,
-  PROXY_ALLOWED_HOSTS,
   ModelModality,
 } from '@/lib/types';
 import {
@@ -38,10 +37,11 @@ import {
   globalVideoJobStore,
   GlobalVideoJobItem,
 } from '@/lib/global-video-job-store';
+import { sanitizeErrorMessage } from '@/lib/phase3-error-interceptor';
 import {
-  guardedFetch,
-  sanitizeErrorMessage,
-} from '@/lib/phase3-error-interceptor';
+  executeByokChatCompletion,
+  relayJsonFetch,
+} from '@/lib/api-adapters';
 import { loadMediaBlobAssetsFromIndexedDb } from '@/lib/indexeddb-manager';
 import {
   Skeleton,
@@ -596,25 +596,20 @@ export function VideoGenWorkspace({
         parameters: veoParameters,
       };
 
-      const proxyRes = await guardedFetch('video_gen_submit', () =>
-        fetch('/api/byok-proxy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            targetUrl: opSubmitUrl,
-            method: 'POST',
-            headers,
-            payload: submitPayload,
-          }),
-        })
-      );
-      const proxyEnv = await proxyRes.json();
-      const submitStatus = proxyEnv.status || proxyRes.status;
+      const proxyEnv = await relayJsonFetch({
+        scope: 'video_gen_submit',
+        targetUrl: opSubmitUrl,
+        method: 'POST',
+        headers,
+        payload: submitPayload,
+      });
+      const submitStatus = proxyEnv.status;
       const submitData = proxyEnv.data;
 
-      if (submitStatus >= 400 || submitData?.error) {
+      if (!proxyEnv.ok || submitStatus >= 400 || submitData?.error) {
         throw new Error(
           submitData?.error?.message ||
+            proxyEnv.error ||
             `Veo operation submit failed with HTTP ${submitStatus}`
         );
       }
@@ -726,108 +721,39 @@ export function VideoGenWorkspace({
     setIsGeneratingStoryboard(true);
     const jobId = `sb_${Date.now()}`;
     const cleanKey = secret.rawApiKey.trim();
-    let extraHeaders: Record<string, string> = {};
-    if (secret.customHeadersJson) {
-      try {
-        extraHeaders = JSON.parse(secret.customHeadersJson);
-      } catch {
-        // ignore
-      }
-    }
 
     try {
-      const base = activeProfile.endpointUrl.replace(/\/+$/, '');
-      const chatUrl =
-        activeProfile.provider === 'gemini'
-          ? base.includes(':generateContent')
-            ? base
-            : `${base}/${encodeURIComponent(activeProfile.modelId)}:generateContent`
-          : activeProfile.endpointUrl.trim();
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...extraHeaders,
-      };
       const directorPrompt = `Generate a frame-by-frame Director Storyboard & Camera Trajectory (Text Only: No Video) for:
 Prompt: "${prompt.trim()}"
 Aspect Ratio: ${settings.aspectRatio} | Duration: ${settings.durationSeconds}s
 Negative Prompt: ${settings.negativePrompt}`;
 
-      let bodyPayload: Record<string, unknown> = {};
-      if (activeProfile.provider === 'gemini') {
-        headers['x-goog-api-key'] = cleanKey;
-        bodyPayload = {
-          contents: [{ role: 'user', parts: [{ text: directorPrompt }] }],
-        };
-      } else if (activeProfile.provider === 'anthropic') {
-        headers['x-api-key'] = cleanKey;
-        headers['anthropic-version'] = '2023-06-01';
-        headers['anthropic-dangerous-direct-browser-access'] = 'true';
-        bodyPayload = {
-          model: activeProfile.modelId,
-          max_tokens: 1200,
-          messages: [{ role: 'user', content: directorPrompt }],
-        };
-      } else {
-        headers['Authorization'] = `Bearer ${cleanKey}`;
-        bodyPayload = {
-          model: activeProfile.modelId,
-          messages: [{ role: 'user', content: directorPrompt }],
-        };
-      }
+      const chatRes = await executeByokChatCompletion({
+        provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
+        endpointUrl: activeProfile.endpointUrl,
+        modelId: activeProfile.modelId,
+        rawApiKey: cleanKey,
+        customHeadersJson: secret.customHeadersJson,
+        optionalParamsJson: activeProfile.optionalParamsJson,
+        workspaceId: 'video-gen',
+        scopeOverride: 'video_storyboard_submit',
+        systemInstruction:
+          'You are a Film Director & Storyboard Artist. Output a clean Markdown frame-by-frame storyboard.',
+        messages: [
+          {
+            id: `sb_msg_${Date.now()}`,
+            role: 'user',
+            content: directorPrompt,
+            timestamp: Date.now(),
+            modelCustomName: activeProfile.customName,
+          },
+        ],
+        creativity: 0.6,
+        replyLength: 1400,
+      });
 
-      let res: Response;
-      const isGeminiStoryboard =
-        activeProfile.provider === 'gemini' ||
-        chatUrl.toLowerCase().includes('generativelanguage.googleapis.com');
-
-      if (isGeminiStoryboard) {
-        res = await guardedFetch('video_storyboard_submit', () =>
-          fetch('/api/byok-proxy', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              targetUrl: chatUrl,
-              method: 'POST',
-              headers,
-              payload: bodyPayload,
-            }),
-          })
-        );
-      } else {
-        try {
-          res = await guardedFetch('video_storyboard_submit', () =>
-            fetch(chatUrl, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify(bodyPayload),
-            })
-          );
-        } catch (err) {
-          const host = new URL(chatUrl).hostname.toLowerCase();
-          if (!PROXY_ALLOWED_HOSTS.has(host)) throw err;
-          res = await guardedFetch('video_storyboard_submit', () =>
-            fetch('/api/byok-proxy', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                targetUrl: chatUrl,
-                method: 'POST',
-                headers,
-                payload: bodyPayload,
-              }),
-            })
-          );
-        }
-      }
-
-      const rawJson = await res.json();
-      const data = rawJson.data !== undefined ? rawJson.data : rawJson;
-      const textOut =
-        data?.candidates?.[0]?.content?.parts?.[0]?.text ||
-        data?.content?.[0]?.text ||
-        data?.choices?.[0]?.message?.content ||
-        JSON.stringify(data, null, 2);
+      const textOut = chatRes.content;
 
       const storyboardCard: AsyncVideoJobRecord = {
         jobId,
@@ -908,7 +834,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                   type="button"
                   morph="pill"
                   onClick={() => setPendingCostConfirm(null)}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full p-1.5 text-[#7A6459] hover:bg-[#FCECE1]"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[12px] p-1.5 text-[#7A6459] hover:bg-[#FCECE1]"
                 >
                   <X className="h-4 w-4" />
                 </M3RippleButton>
@@ -936,7 +862,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                 <M3RippleButton
                   type="button"
                   onClick={() => setPendingCostConfirm(null)}
-                  className="min-h-[44px] rounded-full border border-[#E6CFC2] bg-[#FFF8F3] px-4 py-2 text-[13px] font-semibold text-[#30251F] hover:bg-[#FCECE1]"
+                  className="min-h-[44px] rounded-[12px] border border-[#E6CFC2] bg-[#FFF8F3] px-4 py-2 text-[13px] font-semibold text-[#30251F] hover:bg-[#FCECE1]"
                 >
                   Cancel
                 </M3RippleButton>
@@ -948,7 +874,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                       pendingCostConfirm.runSettings
                     )
                   }
-                  className="min-h-[44px] rounded-full bg-[#F47F55] px-5 py-2 text-[13px] font-semibold text-[#30251F] hover:bg-[#DF6842]"
+                  className="min-h-[44px] rounded-[12px] bg-[#F47F55] px-5 py-2 text-[13px] font-semibold text-[#30251F] hover:bg-[#DF6842]"
                 >
                   Confirm &amp; Send Paid Request
                 </M3RippleButton>
@@ -994,13 +920,13 @@ Negative Prompt: ${settings.negativePrompt}`;
                   type="button"
                   morph="pill"
                   onClick={() => setAssistedVideoPreview(null)}
-                  className="min-h-[36px] px-3 py-1 rounded-full border border-[#E6CFC2] bg-[#FFFFFF] text-[12px] font-semibold text-[#30251F] hover:bg-[#FCECE1]"
+                  className="min-h-[36px] px-3 py-1 rounded-[10px] border border-[#E6CFC2] bg-[#FFFFFF] text-[12px] font-semibold text-[#30251F] hover:bg-[#FCECE1]"
                 >
                   Dismiss Preview
                 </M3RippleButton>
               </div>
               <div
-                className="w-full max-w-[640px] mx-auto rounded-[20px] overflow-hidden border border-[#F0DED2] bg-[#2A201B]"
+                className="w-full max-w-[640px] mx-auto rounded-[16px] overflow-hidden border border-[#F0DED2] bg-[#2A201B]"
                 dangerouslySetInnerHTML={{
                   __html: assistedVideoPreview.svgMarkup,
                 }}
@@ -1131,7 +1057,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                   tone="warm"
                   morph="pill"
                   onClick={() => handleOpenModels('video')}
-                  className="w-full min-h-[44px] py-2 rounded-full bg-[#FFF0E5] hover:bg-[#FFE1D0] text-[#783D28] text-[13px] font-semibold"
+                  className="w-full min-h-[44px] py-2 rounded-[12px] bg-[#FFF0E5] hover:bg-[#FFE1D0] text-[#783D28] text-[13px] font-semibold"
                 >
                   + Connect a Veo Model Key
                 </M3RippleButton>
@@ -1277,7 +1203,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                     type="button"
                     disabled={!prompt.trim()}
                     onClick={handleGenerateAssistedVideoPreview}
-                    className="w-full min-h-[46px] rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="w-full min-h-[46px] rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <Play className="w-4 h-4" />
                     <span>Generate Assisted Studio Preview</span>
@@ -1288,7 +1214,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                   type="button"
                   disabled={isGeneratingStoryboard || !prompt.trim()}
                   onClick={handleGenerateStoryboardTextOnly}
-                  className="w-full min-h-[46px] rounded-full border border-[#E6CFC2] bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[46px] rounded-[12px] border border-[#E6CFC2] bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <FileText className="w-4 h-4" />
                   <span>
@@ -1312,7 +1238,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                       runSettings: { ...settings },
                     })
                   }
-                  className="w-full min-h-[48px] rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[48px] rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
                 >
                   <Play className="w-4 h-4" />
                   <span>Run Veo Video Generation</span>
@@ -1322,7 +1248,7 @@ Negative Prompt: ${settings.negativePrompt}`;
                   type="button"
                   disabled={isGeneratingStoryboard || !prompt.trim()}
                   onClick={handleGenerateStoryboardTextOnly}
-                  className="w-full min-h-[44px] rounded-full border border-[#E6CFC2] bg-[#FFF8F3] hover:bg-[#FCECE1] text-[#7A6459] font-medium text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[44px] rounded-[12px] border border-[#E6CFC2] bg-[#FFF8F3] hover:bg-[#FCECE1] text-[#7A6459] font-medium text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>Generate Storyboard (text only)</span>
@@ -1385,48 +1311,48 @@ Negative Prompt: ${settings.negativePrompt}`;
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         {job.status === 'stage1_polling' && (
-                          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-[8px] bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold">
                             <M3WavySpinner label="Polling Veo operation" size="xs" />
                             Polling Veo ({job.elapsedSeconds}s · #{job.pollCount})
                           </span>
                         )}
                         {job.status === 'paused_locked' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FBEAE5] text-[#A84436] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#FBEAE5] text-[#A84436] text-[12px] font-semibold">
                             <Lock className="w-3 h-3" />
                             Locked: unlock to resume
                           </span>
                         )}
                         {job.status === 'paused_after_reload' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold">
                             <Clock className="w-3 h-3" />
                             Reloaded: Resume Polling
                           </span>
                         )}
                         {job.status === 'timed_out_locally' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FBEAE5] text-[#A84436] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#FBEAE5] text-[#A84436] text-[12px] font-semibold">
                             <Clock className="w-3 h-3" />
                             Timed Out Locally: Still Running on Google&apos;s Side
                           </span>
                         )}
                         {job.status === 'stage2_completed' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E6F4EC] text-[#2E6F4E] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#E6F4EC] text-[#2E6F4E] text-[12px] font-semibold">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Video Completed
                           </span>
                         )}
                         {job.status === 'storyboard_only' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F3E6DE] text-[#783D28] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#F3E6DE] text-[#783D28] text-[12px] font-semibold">
                             <FileText className="w-3.5 h-3.5" />
                             Storyboard: no video
                           </span>
                         )}
                         {job.status === 'cancelled' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F3E6DE] text-[#7A6459] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#F3E6DE] text-[#7A6459] text-[12px] font-semibold">
                             Polling Stopped Locally
                           </span>
                         )}
                         {job.status === 'failed' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FBEAE5] text-[#A84436] text-[12px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#FBEAE5] text-[#A84436] text-[12px] font-semibold">
                             <AlertCircle className="w-3.5 h-3.5" />
                             Failed
                           </span>

@@ -87,7 +87,11 @@ export function getModelModalities(
     modalities.add('voice');
   }
 
-  if (profile.provider === 'gemini') {
+  if (
+    profile.provider === 'gemini' ||
+    profile.apiFormat === 'gemini' ||
+    lowerUrl.includes('generativelanguage.googleapis.com')
+  ) {
     if (
       lowerId.includes('imagen') ||
       lowerId.includes('image') ||
@@ -114,6 +118,20 @@ export function getModelModalities(
       lowerId.includes('imagen')
     ) {
       modalities.add('image');
+    }
+  } else {
+    if (
+      lowerId.includes('dall-e') ||
+      lowerId.includes('gpt-image') ||
+      lowerId.includes('imagen') ||
+      lowerId.includes('flux') ||
+      lowerId.includes('stable-diffusion') ||
+      lowerUrl.includes('/images/generations')
+    ) {
+      modalities.add('image');
+    }
+    if (lowerId.includes('sonar') && lowerUrl.includes('perplexity.ai')) {
+      modalities.add('grounding');
     }
   }
 
@@ -220,7 +238,7 @@ export function WorkspaceCompatibilityGuard({
         className="mb-4 rounded-[24px] border border-[#DF6842]/45 bg-[#FFF2E9] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs"
       >
         <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-[14px] bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0 mt-0.5">
+          <div className="w-9 h-9 rounded-[10px] bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0 mt-0.5">
             <Sparkles className="w-4 h-4 text-[#DF6842]" />
           </div>
           <div className="text-[13px] text-[#30251F]">
@@ -246,7 +264,7 @@ export function WorkspaceCompatibilityGuard({
                 handleSelectModel(compatibleSavedModels[0].id);
                 handleSetAssisted(false);
               }}
-              className="min-h-[44px] px-4 py-1.5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[12px] font-semibold shadow-xs"
+              className="min-h-[44px] px-4 py-1.5 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[12px] font-semibold shadow-xs"
             >
               Switch to {compatibleSavedModels[0].customName}
             </M3RippleButton>
@@ -255,7 +273,7 @@ export function WorkspaceCompatibilityGuard({
             type="button"
             tone="warm"
             onClick={() => handleOpenConnectKey(req.requiredModality)}
-            className="min-h-[44px] px-4 py-1.5 bg-[#FFFFFF] border border-[#EBD6C8] text-[#30251F] text-[12px] font-semibold hover:bg-[#FCECE1]"
+            className="min-h-[44px] px-4 py-1.5 rounded-[10px] bg-[#FFFFFF] border border-[#EBD6C8] text-[#30251F] text-[12px] font-semibold hover:bg-[#FCECE1]"
           >
             Connect a New Key
           </M3RippleButton>
@@ -263,7 +281,7 @@ export function WorkspaceCompatibilityGuard({
             type="button"
             tone="warm"
             onClick={() => handleSetAssisted(false)}
-            className="min-h-[44px] px-3.5 py-1.5 text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1] text-[12px] font-semibold"
+            className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1] text-[12px] font-semibold"
           >
             Exit Preview Mode
           </M3RippleButton>
@@ -280,7 +298,7 @@ export function WorkspaceCompatibilityGuard({
       className="mb-5 rounded-[28px] border border-[#DF6842]/45 bg-[#FFF2E9] p-5 sm:p-6 shadow-xs space-y-4"
     >
       <div className="flex items-start gap-3.5">
-        <div className="w-11 h-11 rounded-[16px] bg-[#FFE1D0] flex items-center justify-center shrink-0">
+        <div className="w-11 h-11 rounded-[12px] bg-[#FFE1D0] flex items-center justify-center shrink-0">
           <AlertTriangle className="w-5 h-5 text-[#783D28]" />
         </div>
         <div className="space-y-1">
@@ -309,7 +327,7 @@ export function WorkspaceCompatibilityGuard({
       {/* 3 Explicit Resolution Options */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
         {/* Option 1: Switch to a compatible saved model */}
-        <div className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] flex flex-col justify-between space-y-3">
+        <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] flex flex-col justify-between space-y-3">
           <div>
             <div className="flex items-center gap-1.5 text-[13px] font-heading font-bold text-[#30251F]">
               <ArrowRightLeft className="w-3.5 h-3.5 text-[#DF6842]" />
@@ -329,7 +347,7 @@ export function WorkspaceCompatibilityGuard({
                   type="button"
                   tone="warm"
                   onClick={() => handleSelectModel(m.id)}
-                  className="min-h-[44px] px-3.5 py-1.5 bg-[#FFF2E9] hover:bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold"
+                  className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-[#FFF2E9] hover:bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold"
                 >
                   Use {m.customName} ({m.modelId})
                 </M3RippleButton>
@@ -343,7 +361,7 @@ export function WorkspaceCompatibilityGuard({
         </div>
 
         {/* Option 2: Connect a new key */}
-        <div className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] flex flex-col justify-between space-y-3">
+        <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] flex flex-col justify-between space-y-3">
           <div>
             <div className="flex items-center gap-1.5 text-[13px] font-heading font-bold text-[#30251F]">
               <KeyRound className="w-3.5 h-3.5 text-[#DF6842]" />
@@ -357,14 +375,14 @@ export function WorkspaceCompatibilityGuard({
             type="button"
             tone="dark"
             onClick={() => handleOpenConnectKey(req.requiredModality)}
-            className="w-full min-h-[44px] py-2 px-4 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[12px] font-semibold shadow-xs"
+            className="w-full min-h-[44px] py-2 px-4 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[12px] font-semibold shadow-xs"
           >
             Connect a New Key →
           </M3RippleButton>
         </div>
 
         {/* Option 3: Enable Assisted Studio Mode */}
-        <div className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] flex flex-col justify-between space-y-3">
+        <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] flex flex-col justify-between space-y-3">
           <div>
             <div className="flex items-center gap-1.5 text-[13px] font-heading font-bold text-[#30251F]">
               <Sparkles className="w-3.5 h-3.5 text-[#DF6842]" />
@@ -378,7 +396,7 @@ export function WorkspaceCompatibilityGuard({
             type="button"
             tone="warm"
             onClick={() => handleSetAssisted(true)}
-            className="w-full min-h-[44px] py-2 px-4 bg-[#FFF2E9] hover:bg-[#FFE1D0] text-[#783D28] border border-[#EBD6C8] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5"
+            className="w-full min-h-[44px] py-2 px-4 rounded-[10px] bg-[#FFF2E9] hover:bg-[#FFE1D0] text-[#783D28] border border-[#EBD6C8] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Enable Assisted Studio Mode</span>

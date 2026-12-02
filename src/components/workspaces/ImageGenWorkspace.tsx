@@ -18,10 +18,11 @@ import {
 import {
   UserModelProfile,
   DecryptedSecretBundle,
-  PROXY_ALLOWED_HOSTS,
   ModelModality,
 } from '@/lib/types';
 import { createSafeMediaBlobUrl } from '@/lib/phase2-security';
+import { relayJsonFetch } from '@/lib/api-adapters';
+import { classifyEndpointTransport } from '@/lib/universal-provider';
 import { SanitizedMarkdownRenderer } from '@/lib/markdown-sanitizer';
 import {
   WorkspaceCompatibilityGuard,
@@ -482,60 +483,48 @@ export function ImageGenWorkspace({
         };
       }
 
-      let res: Response;
-      const isGeminiImageCall =
-        activeProfile.provider === 'gemini' ||
-        targetUrl.toLowerCase().includes('generativelanguage.googleapis.com');
+      const transport = classifyEndpointTransport(targetUrl);
+      let effectiveStatus = 200;
+      let isRequestOk = true;
+      let bodyData: any = null;
+      let relayErrText: string | undefined;
 
-      if (isGeminiImageCall) {
-        res = await guardedFetch('image_gen_submit', () =>
-          fetch('/api/byok-proxy', {
+      if (
+        transport.kind === 'local_loopback' ||
+        transport.kind === 'local_lan'
+      ) {
+        const res = await guardedFetch('image_gen_submit', () =>
+          fetch(targetUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              targetUrl,
-              method: 'POST',
-              headers,
-              payload,
-            }),
+            headers,
+            body: JSON.stringify(payload),
             signal: controller.signal,
           })
         );
-      } else {
+        effectiveStatus = res.status;
+        isRequestOk = res.ok;
+        const rawText = await res.text();
         try {
-          res = await guardedFetch('image_gen_submit', () =>
-            fetch(targetUrl, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify(payload),
-              signal: controller.signal,
-            })
-          );
-        } catch (directErr) {
-          if (directErr instanceof Error && directErr.name === 'AbortError') {
-            throw directErr;
-          }
-          const parsedHost = new URL(targetUrl).hostname.toLowerCase();
-          if (!PROXY_ALLOWED_HOSTS.has(parsedHost)) {
-            throw directErr;
-          }
-          res = await guardedFetch('image_gen_submit', () =>
-            fetch('/api/byok-proxy', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                targetUrl,
-                method: 'POST',
-                headers,
-                payload,
-              }),
-              signal: controller.signal,
-            })
-          );
+          bodyData = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          bodyData = { error: { message: rawText.slice(0, 200) } };
         }
+      } else {
+        const relayResult = await relayJsonFetch({
+          scope: 'image_gen_submit',
+          targetUrl,
+          method: 'POST',
+          headers,
+          payload,
+          signal: controller.signal,
+        });
+        effectiveStatus = relayResult.status;
+        isRequestOk = relayResult.ok;
+        bodyData = relayResult.data;
+        relayErrText = relayResult.error;
       }
 
-      if (res.status === 429) {
+      if (effectiveStatus === 429) {
         setLifecycleState('Rate limit');
         setStatusMessage(
           'HTTP 429 Rate Limit reached on your API key. Wait 15–30 seconds or switch to another custom model and click Retry.'
@@ -543,18 +532,12 @@ export function ImageGenWorkspace({
         return;
       }
 
-      const rawJson = await res.json();
-      const bodyData =
-        rawJson && 'ok' in rawJson && 'data' in rawJson
-          ? rawJson.data
-          : rawJson;
-
-      if (!res.ok || (rawJson && rawJson.ok === false)) {
+      if (!isRequestOk || effectiveStatus >= 400) {
         const errMsg =
           bodyData?.error?.message ||
-          rawJson?.error ||
-          `HTTP ${res.status} error from provider.`;
-        if (res.status === 429 || String(errMsg).includes('429')) {
+          relayErrText ||
+          `HTTP ${effectiveStatus} error from provider.`;
+        if (effectiveStatus === 429 || String(errMsg).includes('429')) {
           setLifecycleState('Rate limit');
           setStatusMessage(
             `Rate limit reached (${errMsg}). Wait a moment or reduce resolution to 1K before retrying.`
@@ -942,7 +925,7 @@ export function ImageGenWorkspace({
                 <label className="block text-[13px] font-medium text-[#30251F]">
                   Aspect Ratio
                 </label>
-                <div className="grid grid-cols-4 gap-1.5 p-1 rounded-[20px] bg-[#F5E6DC] border border-[#EBD6C8]">
+                <div className="grid grid-cols-4 gap-1.5 p-1 rounded-[16px] bg-[#F5E6DC] border border-[#EBD6C8]">
                   {capabilities.supportedAspectRatios.map((ratio) => {
                     const isActive = aspectRatio === ratio;
                     return (
@@ -950,17 +933,17 @@ export function ImageGenWorkspace({
                         key={ratio}
                         type="button"
                         onClick={() => setAspectRatio(ratio)}
-                        className={`relative min-h-[44px] font-mono text-[13px] font-semibold transition-[border-radius,color] duration-200 cursor-pointer ${
+                        className={`relative min-h-[44px] rounded-[12px] font-mono text-[13px] font-semibold transition-colors duration-200 cursor-pointer ${
                           isActive
-                            ? 'rounded-full text-[#30251F]'
-                            : 'rounded-[14px] text-[#6B5449] hover:text-[#30251F] hover:bg-[#FFF8F3]/70'
+                            ? 'text-[#30251F]'
+                            : 'text-[#6B5449] hover:text-[#30251F] hover:bg-[#FFF8F3]/70'
                         }`}
                       >
                         {isActive && (
                           <motion.span
                             layoutId="image-gen-aspect-pill"
                             transition={M3_SPRINGS.expressiveFastSpatial}
-                            className="absolute inset-0 rounded-full bg-[#FFE1D0] border border-[#DF6842]/40 shadow-2xs"
+                            className="absolute inset-0 rounded-[12px] bg-[#FFE1D0] border border-[#DF6842]/40 shadow-2xs"
                             aria-hidden="true"
                           />
                         )}
@@ -977,7 +960,7 @@ export function ImageGenWorkspace({
                   <label className="block text-[13px] font-medium text-[#30251F]">
                     Resolution
                   </label>
-                  <div className="flex gap-1.5 p-1 rounded-[20px] bg-[#F5E6DC] border border-[#EBD6C8]">
+                  <div className="flex gap-1.5 p-1 rounded-[16px] bg-[#F5E6DC] border border-[#EBD6C8]">
                     {(['1K', '2K'] as const).map((resOpt) => {
                       const supported =
                         capabilities.supportedResolutions.includes(
@@ -990,17 +973,17 @@ export function ImageGenWorkspace({
                           type="button"
                           disabled={!supported}
                           onClick={() => setResolution(resOpt)}
-                          className={`relative flex-1 min-h-[44px] font-mono text-[13px] font-semibold transition-[border-radius,color] duration-200 cursor-pointer disabled:opacity-40 ${
+                          className={`relative flex-1 min-h-[44px] rounded-[12px] font-mono text-[13px] font-semibold transition-colors duration-200 cursor-pointer disabled:opacity-40 ${
                             isActive
-                              ? 'rounded-full text-[#30251F]'
-                              : 'rounded-[14px] text-[#6B5449] hover:text-[#30251F]'
+                              ? 'text-[#30251F]'
+                              : 'text-[#6B5449] hover:text-[#30251F]'
                           }`}
                         >
                           {isActive && (
                             <motion.span
                               layoutId="image-gen-res-pill"
                               transition={M3_SPRINGS.expressiveFastSpatial}
-                              className="absolute inset-0 rounded-full bg-[#FFE1D0] border border-[#DF6842]/40 shadow-2xs"
+                              className="absolute inset-0 rounded-[12px] bg-[#FFE1D0] border border-[#DF6842]/40 shadow-2xs"
                               aria-hidden="true"
                             />
                           )}

@@ -114,11 +114,15 @@ export function M3SegmentedGroup<T extends string>({
   size?: 'sm' | 'md';
   className?: string;
 }) {
+  const outerShellCls =
+    size === 'sm'
+      ? 'p-1 rounded-[16px]'
+      : 'p-1.5 rounded-[18px]';
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex flex-wrap items-center gap-1 p-1.5 rounded-[22px] bg-[#F5E6DC] border border-[#EBD6C8] ${className}`}
+      className={`inline-flex flex-wrap items-center gap-1 bg-[#F5E6DC] border border-[#EBD6C8] ${outerShellCls} ${className}`}
     >
       {options.map((opt) => {
         const isActive = opt.id === value;
@@ -153,6 +157,7 @@ function M3SegmentedItem<T extends string>({
   const { ripples, triggerRipple } = useM3Ripple();
   const heightCls = size === 'sm' ? 'min-h-[38px] px-3 py-1.5 text-[12px]' : 'min-h-[44px] px-4 py-2 text-[13px]';
 
+  // Concentric radius: outer 18px - 6px (p-1.5) = 12px; outer 16px - 4px (p-1) = 12px
   return (
     <button
       type="button"
@@ -160,17 +165,17 @@ function M3SegmentedItem<T extends string>({
       aria-selected={isActive}
       onPointerDown={triggerRipple}
       onClick={onSelect}
-      className={`relative overflow-hidden inline-flex items-center justify-center gap-1.5 font-semibold cursor-pointer select-none transition-[border-radius,color] duration-200 ${heightCls} ${
+      className={`relative overflow-hidden inline-flex items-center justify-center gap-1.5 font-semibold cursor-pointer select-none rounded-[12px] transition-[border-radius,color] duration-200 ${heightCls} ${
         isActive
-          ? 'rounded-full text-[#30251F]'
-          : 'rounded-[14px] text-[#6B5449] hover:text-[#30251F] hover:bg-[#FFF8F3]/70'
+          ? 'text-[#30251F]'
+          : 'text-[#6B5449] hover:text-[#30251F] hover:bg-[#FFF8F3]/70'
       }`}
     >
       {isActive && (
         <motion.span
           layoutId={layoutGroupId}
           transition={M3_SPRINGS.expressiveFastSpatial}
-          className="absolute inset-0 rounded-full bg-[#FFE1D0] border border-[#DF6842]/35 shadow-[0_1px_3px_rgba(48,37,31,0.08)]"
+          className="absolute inset-0 rounded-[12px] bg-[#FFE1D0] border border-[#DF6842]/35 shadow-[0_1px_3px_rgba(48,37,31,0.08)]"
           aria-hidden="true"
         />
       )}
@@ -242,16 +247,16 @@ export function M3ExpressiveShapeBadge({
   return (
     <motion.div
       animate={{
-        borderRadius: isActive ? 24 : 16,
-        rotate: isActive ? 0 : 0,
+        borderRadius: isActive ? 14 : 12,
+        rotate: 0,
       }}
       whileHover={{
-        borderRadius: 24,
-        scale: 1.06,
-        rotate: -4,
+        borderRadius: 16,
+        scale: 1.05,
+        rotate: -3,
       }}
       transition={M3_SPRINGS.expressiveFastSpatial}
-      className={`flex items-center justify-center shrink-0 transition-colors ${className}`}
+      className={`flex items-center justify-center shrink-0 rounded-[12px] transition-colors ${className}`}
     >
       {children}
     </motion.div>
@@ -503,7 +508,7 @@ export function M3Select({
         ariaExpanded={open}
         ariaHasPopup="listbox"
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`w-full inline-flex items-center justify-between gap-2 rounded-full border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#DF6842] focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${sizeCls} ${triggerToneCls}`}
+        className={`w-full inline-flex items-center justify-between gap-2 rounded-[12px] border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#DF6842] focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${sizeCls} ${triggerToneCls}`}
       >
         <span className="truncate text-left">
           {selectedOption ? selectedOption.label : placeholder}
@@ -536,10 +541,11 @@ export function M3Select({
             transition={M3_SPRINGS.expressiveFastSpatial}
             className={`absolute ${
               align === 'right' ? 'right-0' : 'left-0'
-            } top-[calc(100%+6px)] z-50 min-w-full max-w-[340px] max-h-64 overflow-y-auto rounded-[22px] border p-1.5 shadow-[0_18px_40px_rgba(48,37,31,0.16)] space-y-0.5 ${menuToneCls} ${menuClassName}`}
+            } top-[calc(100%+6px)] z-50 min-w-full max-w-[340px] max-h-64 overflow-y-auto rounded-[20px] border p-1.5 shadow-[0_18px_40px_rgba(48,37,31,0.16)] space-y-0.5 ${menuToneCls} ${menuClassName}`}
           >
             {options.map((opt) => {
               const isSelected = opt.value === value;
+              // Concentric radius: outer 20px - 6px (p-1.5) = 14px
               return (
                 <button
                   key={opt.value}

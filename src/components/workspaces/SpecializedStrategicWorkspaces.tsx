@@ -311,10 +311,12 @@ export function SpecializedStrategicWorkspaces({
 
         const plannerRes = await executeByokChatCompletion({
           provider: activeProfile.provider,
+          apiFormat: activeProfile.apiFormat,
           endpointUrl: activeProfile.endpointUrl,
           modelId: activeProfile.modelId,
           rawApiKey: activeSecret.rawApiKey,
           customHeadersJson: activeSecret.customHeadersJson,
+          optionalParamsJson: activeProfile.optionalParamsJson,
           workspaceId: 'multi-agent',
           systemInstruction:
             'You are a Lead Multi-Agent Orchestrator. Output strict JSON plans only.',
@@ -365,10 +367,12 @@ export function SpecializedStrategicWorkspaces({
 
       const res = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         endpointUrl: activeProfile.endpointUrl,
         modelId: activeProfile.modelId,
         rawApiKey: activeSecret.rawApiKey,
         customHeadersJson: activeSecret.customHeadersJson,
+        optionalParamsJson: activeProfile.optionalParamsJson,
         workspaceId,
         tools:
           workspaceId === 'web-research' &&
@@ -450,10 +454,12 @@ export function SpecializedStrategicWorkspaces({
 
         const stepRes = await executeByokChatCompletion({
           provider: activeProfile.provider,
+          apiFormat: activeProfile.apiFormat,
           endpointUrl: activeProfile.endpointUrl,
           modelId: activeProfile.modelId,
           rawApiKey: activeSecret.rawApiKey,
           customHeadersJson: activeSecret.customHeadersJson,
+          optionalParamsJson: activeProfile.optionalParamsJson,
           workspaceId: 'multi-agent',
           systemInstruction: `You are the ${currentStep.role} specialist inside Pebble Multi-Purpose Agent. Deliver thorough, concise Markdown for your assigned phase.`,
           messages: [
@@ -610,7 +616,7 @@ export function SpecializedStrategicWorkspaces({
                 layoutGroupId="research-depth-pill"
                 ariaLabel="Research depth"
               />
-              <div className="min-h-[40px] flex items-center gap-2 rounded-full border border-[#EBD6C8] bg-[#FCECE1] px-3.5 py-1 text-[12px] font-semibold text-[#783D28]">
+              <div className="min-h-[40px] flex items-center gap-2 rounded-[12px] border border-[#EBD6C8] bg-[#FCECE1] px-3.5 py-1 text-[12px] font-semibold text-[#783D28]">
                 <M3Switch
                   checked={enableGoogleSearchGrounding}
                   onChange={setEnableGoogleSearchGrounding}
@@ -658,7 +664,7 @@ export function SpecializedStrategicWorkspaces({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={M3_SPRINGS.expressiveFastEffects}
-            className="mb-4 flex items-center justify-between gap-3 rounded-[22px] border border-[#A84436]/30 bg-[#FBEAE5] px-4 py-3 text-[13px] text-[#A84436]"
+            className="mb-4 flex items-center justify-between gap-3 rounded-[20px] border border-[#A84436]/30 bg-[#FBEAE5] px-4 py-3 text-[13px] text-[#A84436]"
           >
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -674,7 +680,7 @@ export function SpecializedStrategicWorkspaces({
                     workspaceId === 'web-research' ? 'grounding' : undefined
                   )
                 }
-                className="min-h-[38px] rounded-full bg-[#A84436] hover:bg-[#8E3529] px-4 py-1.5 text-[12px] font-semibold text-[#FFFFFF] shrink-0"
+                className="min-h-[38px] rounded-[10px] bg-[#A84436] hover:bg-[#8E3529] px-4 py-1.5 text-[12px] font-semibold text-[#FFFFFF] shrink-0"
               >
                 Connect Key
               </M3RippleButton>
@@ -719,12 +725,12 @@ export function SpecializedStrategicWorkspaces({
               type="button"
               tone="warm"
               onClick={() => setAssistedResearchPreview(null)}
-              className="min-h-[44px] px-3 text-[12px] font-semibold text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1]"
+              className="min-h-[44px] px-3 rounded-[12px] text-[12px] font-semibold text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1]"
             >
               Dismiss Preview
             </M3RippleButton>
           </div>
-          <div className="p-4 rounded-[20px] bg-[#FFFDF9] border border-[#EBD6C8]">
+          <div className="p-4 rounded-[16px] bg-[#FFFDF9] border border-[#EBD6C8]">
             <SanitizedMarkdownRenderer
               content={assistedResearchPreview.markdown}
             />
@@ -745,13 +751,13 @@ export function SpecializedStrategicWorkspaces({
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
               placeholder="Enter your topic, business challenge, research inquiry, or autonomous goal..."
-              className="flex-1 min-h-[46px] rounded-full border border-[#EBD6C8] bg-[#FFF8F3] px-4 py-2.5 text-[14px] text-[#30251F] focus:border-[#DF6842] focus:outline-none"
+              className="flex-1 min-h-[46px] rounded-[12px] border border-[#EBD6C8] bg-[#FFF8F3] px-4 py-2.5 text-[14px] text-[#30251F] focus:border-[#DF6842] focus:outline-none"
             />
             <M3RippleButton
               tone="dark"
               disabled={isGenerating}
               onClick={handleExecuteWorkspacePrompt}
-              className="min-h-[46px] flex items-center justify-center gap-2 bg-[#F47F55] px-6 py-2.5 text-[13px] font-bold text-[#30251F] hover:bg-[#EA7348] disabled:opacity-50 shadow-[0_3px_10px_rgba(244,127,85,0.24)]"
+              className="min-h-[46px] rounded-[12px] flex items-center justify-center gap-2 bg-[#F47F55] px-6 py-2.5 text-[13px] font-bold text-[#30251F] hover:bg-[#EA7348] disabled:opacity-50 shadow-[0_3px_10px_rgba(244,127,85,0.24)]"
             >
               <Sparkles className="h-4 w-4" />
               {isGenerating ? 'Running...' : 'Execute'}
@@ -763,7 +769,7 @@ export function SpecializedStrategicWorkspaces({
           )}
 
           {markdownOutput ? (
-            <div className="max-h-[420px] overflow-y-auto rounded-[22px] border border-[#EBD6C8] bg-[#FFF0E5] p-4 space-y-2">
+            <div className="max-h-[420px] overflow-y-auto rounded-[16px] border border-[#EBD6C8] bg-[#FFF0E5] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[12px] font-semibold text-[#783D28]">
                   Generated Workspace Response
@@ -779,7 +785,7 @@ export function SpecializedStrategicWorkspaces({
               <SanitizedMarkdownRenderer content={markdownOutput} />
             </div>
           ) : (
-            <div className="rounded-[22px] border border-[#EBD6C8] bg-[#FFF8F3] p-5 text-[13px] text-[#6E584E]">
+            <div className="rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] p-5 text-[13px] text-[#6E584E]">
               Select your controls above and click <strong>Execute</strong> to
               generate structured output using your connected BYOK model, or
               interact with the specialized studio cards on the right.
@@ -816,7 +822,7 @@ export function SpecializedStrategicWorkspaces({
                             [idx]: !prev[idx],
                           }))
                         }
-                        className={`w-full rounded-[22px] border p-4 text-left transition-colors ${
+                        className={`w-full rounded-[16px] border p-4 text-left transition-colors ${
                           isFlipped
                             ? 'border-[#2E6F4E]/40 bg-[#E6F4EC] text-[#2E6F4E]'
                             : 'border-[#EBD6C8] bg-[#FCECE1] text-[#30251F]'
@@ -871,7 +877,7 @@ export function SpecializedStrategicWorkspaces({
                                     [qIdx]: oIdx,
                                   }))
                                 }
-                                className={`flex w-full items-center justify-between rounded-[10px] border px-3 py-2 text-left text-[12px] transition-all ${btnClass}`}
+                                className={`flex w-full items-center justify-between rounded-[8px] border px-3 py-2 text-left text-[12px] transition-all ${btnClass}`}
                               >
                                 <span>{opt}</span>
                                 {isSelected &&
@@ -916,7 +922,7 @@ export function SpecializedStrategicWorkspaces({
                         )
                       )
                     }
-                    className={`flex w-full items-start gap-3 rounded-[20px] border p-3.5 text-left transition-colors cursor-pointer ${
+                    className={`flex w-full items-start gap-3 rounded-[14px] border p-3.5 text-left transition-colors cursor-pointer ${
                       item.done
                         ? 'border-[#2E6F4E]/30 bg-[#E6F4EC]/70 text-[#2E6F4E]'
                         : 'border-[#EBD6C8] bg-[#FFF8F3] hover:bg-[#FCECE1]/60 text-[#30251F]'
@@ -969,7 +975,7 @@ export function SpecializedStrategicWorkspaces({
                       href={cit.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block rounded-[20px] border border-[#EBD6C8] bg-[#FFF8F3] p-3.5 transition-colors hover:border-[#DF6842] hover:bg-[#FCECE1]/50"
+                      className="block rounded-[14px] border border-[#EBD6C8] bg-[#FFF8F3] p-3.5 transition-colors hover:border-[#DF6842] hover:bg-[#FCECE1]/50"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-semibold text-[#30251F]">
@@ -999,7 +1005,7 @@ export function SpecializedStrategicWorkspaces({
               </div>
 
               {awaitingPlanApprovalGoal && (
-                <div className="mb-3 rounded-[20px] border border-[#DF6842]/45 bg-[#FFF2E9] p-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="mb-3 rounded-[16px] border border-[#DF6842]/45 bg-[#FFF2E9] p-3.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[12px] font-semibold text-[#783D28]">
                     Plan generated ({agentSteps.length} steps). Approve to run?
                   </span>
@@ -1014,7 +1020,7 @@ export function SpecializedStrategicWorkspaces({
                           awaitingPlanApprovalGoal
                         )
                       }
-                      className="min-h-[44px] bg-[#F47F55] px-4 py-1.5 text-[12px] font-semibold text-[#30251F] hover:bg-[#DF6842] shadow-xs"
+                      className="min-h-[44px] rounded-[10px] bg-[#F47F55] px-4 py-1.5 text-[12px] font-semibold text-[#30251F] hover:bg-[#DF6842] shadow-xs"
                     >
                       Approve &amp; Run Plan
                     </M3RippleButton>
@@ -1022,7 +1028,7 @@ export function SpecializedStrategicWorkspaces({
                       type="button"
                       tone="warm"
                       onClick={() => setAwaitingPlanApprovalGoal(null)}
-                      className="min-h-[44px] border border-[#EBD6C8] bg-[#FFFFFF] px-3.5 py-1.5 text-[12px] font-semibold text-[#7A6459] hover:text-[#30251F]"
+                      className="min-h-[44px] rounded-[10px] border border-[#EBD6C8] bg-[#FFFFFF] px-3.5 py-1.5 text-[12px] font-semibold text-[#7A6459] hover:text-[#30251F]"
                     >
                       Cancel
                     </M3RippleButton>
@@ -1046,7 +1052,7 @@ export function SpecializedStrategicWorkspaces({
                         className="flex w-full items-start justify-between gap-3 text-left cursor-pointer"
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FFE1D0] font-mono text-[11px] font-bold text-[#783D28]">
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-[#FFE1D0] font-mono text-[11px] font-bold text-[#783D28]">
                             {st.step}
                           </span>
                           <div className="min-w-0">
@@ -1059,7 +1065,7 @@ export function SpecializedStrategicWorkspaces({
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                          className={`shrink-0 rounded-[8px] px-2.5 py-0.5 text-[10px] font-semibold ${
                             st.status === 'Completed'
                               ? 'bg-[#E6F4EC] text-[#2E6F4E]'
                               : st.status === 'In Progress'

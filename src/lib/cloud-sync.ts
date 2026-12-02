@@ -92,6 +92,23 @@ export interface EncryptedThreadEnvelope {
   updatedAt: number;
 }
 
+/**
+ * Non-sensitive Topology 3 Virtual Key Connection Metadata document stored at
+ * `/users/{uid}/connections/{connectionId}` in Firestore (strictly 10 keys, matching firestore.rules).
+ */
+export interface VirtualConnectionMetadataDocument {
+  connectionId: string;
+  uid: string;
+  provider: string;
+  label: string;
+  defaultModel: string;
+  endpointUrl: string;
+  maskedHint: string;
+  status: 'active' | 'invalid' | 'revoked';
+  createdAt: number;
+  updatedAt: number;
+}
+
 // Volatile module-memory state (never persisted to disk or localStorage)
 let activeSyncCryptoKey: CryptoKey | null = null;
 let activeSyncUid: string | null = null;
@@ -214,7 +231,7 @@ export function sanitizeFirestoreId(rawId: string): string {
 
 /**
  * Strips any non-encrypted or transient fields so ONLY zero-knowledge AES-256-GCM
- * encrypted_local profiles are ever serialized to Firestore.
+ * encrypted_local profiles are ever serialized to Firestore `encrypted_profiles`.
  */
 export function filterZeroKnowledgeProfiles(
   profiles: UserModelProfile[]
@@ -261,16 +278,38 @@ export function filterZeroKnowledgeProfiles(
 }
 
 /**
- * Merges local and cloud model profiles without losing local session-only profiles
- * or overwriting newer encrypted profiles.
+ * Deletes a single Topology 3 virtual connection metadata record from Firestore
+ * `users/{uid}/connections/{connectionId}` when the user deletes or revokes the connection.
+ */
+export async function deleteVirtualConnectionFromCloud(
+  uid: string,
+  connectionId: string
+): Promise<void> {
+  if (!uid || !connectionId) return;
+  const safeConnId = sanitizeFirestoreId(connectionId);
+  if (!VALID_ID_REGEX.test(safeConnId)) return;
+  const connPath = `users/${uid}/connections/${safeConnId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'connections', safeConnId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, connPath);
+  }
+}
+
+/**
+ * Merges local and cloud model profiles without losing local session-only,
+ * Remember-on-Device, or Topology 3 Server Virtual Key profiles.
  */
 export function mergeModelProfiles(
   localProfiles: UserModelProfile[],
   cloudEncryptedProfiles: UserModelProfile[],
   unlockedProfileIds: Set<string>
 ): UserModelProfile[] {
-  const memoryOnlyLocal = localProfiles.filter(
-    (p) => p.storageMode === 'memory_only'
+  const nonCloudLocalProfiles = localProfiles.filter(
+    (p) =>
+      p.storageMode === 'memory_only' ||
+      p.storageMode === 'local_unencrypted' ||
+      p.storageMode === 'server_vault'
   );
   const encryptedMap = new Map<string, UserModelProfile>();
 
@@ -300,7 +339,7 @@ export function mergeModelProfiles(
   const mergedEncrypted = Array.from(encryptedMap.values()).sort(
     (a, b) => a.createdAt - b.createdAt
   );
-  return [...mergedEncrypted, ...memoryOnlyLocal];
+  return [...mergedEncrypted, ...nonCloudLocalProfiles];
 }
 
 /**
@@ -700,7 +739,7 @@ export async function pushVaultAndThreadsToCloud(
 
   const now = Date.now();
 
-  // Only push encrypted API key profiles if the user explicitly enabled `syncKeysEnabled`
+  // Only push encrypted API key profiles & Topology 3 virtual connection metadata if the user explicitly enabled `syncKeysEnabled`
   if (prefs.syncKeysEnabled) {
     const safeEncryptedProfiles = filterZeroKnowledgeProfiles(profiles);
     let profilesJson = JSON.stringify(safeEncryptedProfiles);
@@ -718,6 +757,39 @@ export async function pushVaultAndThreadsToCloud(
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, vaultPath);
+    }
+
+    // Sync Topology 3 VirtualConnectionMetadata documents to users/{uid}/connections/{connectionId}
+    const serverVaultProfiles = profiles.filter(
+      (p) => p && p.storageMode === 'server_vault' && Boolean(p.connectionId)
+    );
+    for (const svProf of serverVaultProfiles) {
+      const safeConnId = sanitizeFirestoreId(svProf.connectionId!);
+      if (!VALID_ID_REGEX.test(safeConnId)) continue;
+      const connDoc: VirtualConnectionMetadataDocument = {
+        connectionId: safeConnId,
+        uid,
+        provider: String(svProf.provider || 'custom').slice(0, 64),
+        label: String(svProf.customName || svProf.modelId || 'Virtual Key').slice(
+          0,
+          120
+        ),
+        defaultModel: String(svProf.modelId || '').slice(0, 160),
+        endpointUrl: String(svProf.endpointUrl || '').slice(0, 500),
+        maskedHint: String(svProf.maskedKey || '••••••••').slice(0, 64),
+        status: svProf.status === 'error' ? 'invalid' : 'active',
+        createdAt:
+          typeof svProf.createdAt === 'number' && svProf.createdAt > 0
+            ? svProf.createdAt
+            : now,
+        updatedAt: now,
+      };
+      const connPath = `users/${uid}/connections/${safeConnId}`;
+      try {
+        await setDoc(doc(db, 'users', uid, 'connections', safeConnId), connDoc);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, connPath);
+      }
     }
   }
 

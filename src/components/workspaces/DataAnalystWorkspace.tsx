@@ -451,10 +451,12 @@ Provide:
 
       const res = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         endpointUrl: activeProfile.endpointUrl,
         modelId: activeProfile.modelId,
         rawApiKey: activeSecret.rawApiKey,
         customHeadersJson: activeSecret.customHeadersJson,
+        optionalParamsJson: activeProfile.optionalParamsJson,
         workspaceId: 'data-analyst',
         tools:
           enableGeminiCodeExec && activeProfile.provider === 'gemini'
@@ -633,7 +635,7 @@ Provide:
             <span className="font-heading text-[15px] font-extrabold text-[#30251F]">
               Area A · Dataset &amp; Schema Inspector
             </span>
-            <label className="min-h-[44px] flex cursor-pointer items-center gap-1.5 rounded-full border border-[#EBD6C8] bg-[#FFF8F3] px-3.5 py-1.5 text-[12px] font-semibold text-[#30251F] hover:border-[#F47F55] hover:bg-[#FCECE1] transition-colors">
+            <label className="min-h-[44px] flex cursor-pointer items-center gap-1.5 rounded-[12px] border border-[#EBD6C8] bg-[#FFF8F3] px-3.5 py-1.5 text-[12px] font-semibold text-[#30251F] hover:border-[#F47F55] hover:bg-[#FCECE1] transition-colors">
               <Upload className="h-3.5 w-3.5 text-[#DF6842]" />
               Upload CSV / TSV / JSON
               <input
@@ -720,7 +722,7 @@ Provide:
                       </td>
                       <td className="px-3 py-1.5">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded-[6px] px-2 py-0.5 text-[10px] font-semibold ${
                             col.type === 'numeric'
                               ? 'bg-[#FFE1D0] text-[#783D28]'
                               : 'bg-[#F3E6DE] text-[#7A6459]'
@@ -789,7 +791,7 @@ Provide:
           </div>
 
           {/* Interactive Filter, Search & Sort Query Bar */}
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[22px] border border-[#EBD6C8] bg-[#FFF8F3] p-2.5">
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] p-2.5">
             <div className="relative flex-1 min-w-[140px]">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A6459]" />
               <input
@@ -798,7 +800,7 @@ Provide:
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search rows..."
                 aria-label="Search dataset rows"
-                className="w-full min-h-[38px] rounded-full border border-[#E5CFC0] bg-[#FFFFFF] py-1.5 pl-8.5 pr-3 text-[12px] text-[#30251F] focus:border-[#DF6842] focus:outline-none"
+                className="w-full min-h-[38px] rounded-[10px] border border-[#E5CFC0] bg-[#FFFFFF] py-1.5 pl-8.5 pr-3 text-[12px] text-[#30251F] focus:border-[#DF6842] focus:outline-none"
               />
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -836,7 +838,7 @@ Provide:
                 onChange={(e) => setFilterValue(e.target.value)}
                 placeholder="Value..."
                 aria-label="Filter value"
-                className="w-24 min-h-[38px] rounded-full border border-[#E5CFC0] bg-[#FFFFFF] px-3 py-1.5 text-[12px] text-[#30251F] focus:border-[#DF6842] focus:outline-none"
+                className="w-24 min-h-[38px] rounded-[10px] border border-[#E5CFC0] bg-[#FFFFFF] px-3 py-1.5 text-[12px] text-[#30251F] focus:border-[#DF6842] focus:outline-none"
               />
               <AnimatePresence>
                 {hasActiveFilter && (
@@ -855,7 +857,7 @@ Provide:
                         setFilterColumn('');
                         setFilterValue('');
                       }}
-                      className="min-h-[38px] rounded-full bg-[#FFE1D0] px-3 py-1.5 text-[11px] font-semibold text-[#783D28] hover:bg-[#F47F55]"
+                      className="min-h-[38px] rounded-[10px] bg-[#FFE1D0] px-3 py-1.5 text-[11px] font-semibold text-[#783D28] hover:bg-[#F47F55]"
                     >
                       Clear ({activeRows.length}/{rows.length})
                     </M3RippleButton>
@@ -867,7 +869,7 @@ Provide:
                 tone="warm"
                 morph="pill"
                 onClick={() => setShowDataTable((v) => !v)}
-                className="min-h-[38px] rounded-full border border-[#EBD6C8] bg-[#FFFFFF] px-3.5 py-1.5 text-[11px] font-semibold text-[#30251F] hover:border-[#DF6842] hover:bg-[#FFF2E9]"
+                className="min-h-[38px] rounded-[10px] border border-[#EBD6C8] bg-[#FFFFFF] px-3.5 py-1.5 text-[11px] font-semibold text-[#30251F] hover:border-[#DF6842] hover:bg-[#FFF2E9]"
               >
                 {showDataTable ? 'Hide Rows' : `Inspect Rows (${activeRows.length})`}
               </M3RippleButton>

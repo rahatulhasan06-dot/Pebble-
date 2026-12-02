@@ -24,7 +24,10 @@ import {
   PROXY_ALLOWED_HOSTS,
   ModelModality,
 } from '@/lib/types';
-import { executeByokChatCompletion } from '@/lib/api-adapters';
+import {
+  executeByokChatCompletion,
+  relayJsonFetch,
+} from '@/lib/api-adapters';
 import { createSafeMediaBlobUrl } from '@/lib/phase2-security';
 import { SanitizedMarkdownRenderer } from '@/lib/markdown-sanitizer';
 import {
@@ -484,10 +487,12 @@ Output:
 
       const chatRes = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         endpointUrl: activeProfile.endpointUrl,
         modelId: activeProfile.modelId,
         rawApiKey: activeSecret.rawApiKey,
         customHeadersJson: activeSecret.customHeadersJson,
+        optionalParamsJson: activeProfile.optionalParamsJson,
         systemInstruction:
           'You are an Audio Director. Output only structured script and SSML annotations.',
         messages: [
@@ -549,10 +554,12 @@ Output:
 
         const response = await executeByokChatCompletion({
           provider: activeProfile.provider,
+          apiFormat: activeProfile.apiFormat,
           endpointUrl: activeProfile.endpointUrl,
           modelId: activeProfile.modelId,
           rawApiKey: cleanKey,
           customHeadersJson: activeSecret.customHeadersJson,
+          optionalParamsJson: activeProfile.optionalParamsJson,
           systemInstruction:
             'You are a Senior Audio Producer and Multimodal Speech Analyst.',
           messages: [
@@ -677,25 +684,20 @@ Output:
           },
         };
 
-        const proxyRes = await guardedFetch('voice_gen_submit', () =>
-          fetch('/api/byok-proxy', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              targetUrl: geminiUrl,
-              method: 'POST',
-              headers,
-              payload: geminiPayload,
-            }),
-          })
-        );
-        const proxyEnv = await proxyRes.json();
-        const status = proxyEnv.status || proxyRes.status;
+        const proxyEnv = await relayJsonFetch({
+          scope: 'voice_gen_submit',
+          targetUrl: geminiUrl,
+          method: 'POST',
+          headers,
+          payload: geminiPayload,
+        });
+        const status = proxyEnv.status;
         const data = proxyEnv.data;
 
-        if (status >= 400 || data?.error) {
+        if (!proxyEnv.ok || status >= 400 || data?.error) {
           throw new Error(
             data?.error?.message ||
+              proxyEnv.error ||
               `Gemini TTS failed with HTTP ${status}. Ensure your model ID supports responseModalities: ["AUDIO"] (e.g. gemini-2.5-flash-preview-tts).`
           );
         }
@@ -984,12 +986,12 @@ Output:
                 type="button"
                 morph="pill"
                 onClick={() => setAssistedVoicePreview(null)}
-                className="min-h-[36px] px-3 py-1 rounded-full border border-[#E6CFC2] bg-[#FFFFFF] text-[12px] font-semibold text-[#30251F] hover:bg-[#FCECE1]"
+                className="min-h-[36px] px-3 py-1 rounded-[10px] border border-[#E6CFC2] bg-[#FFFFFF] text-[12px] font-semibold text-[#30251F] hover:bg-[#FCECE1]"
               >
                 Dismiss Preview
               </M3RippleButton>
             </div>
-            <div className="p-4 rounded-[20px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2.5">
+            <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2.5">
               <div className="text-[12px] font-mono text-[#7A6459]">
                 Persona: <strong className="text-[#30251F]">{assistedVoicePreview.persona}</strong> · Tone:{' '}
                 <strong className="text-[#30251F]">{assistedVoicePreview.emotion}</strong> · Pace:{' '}
@@ -1003,7 +1005,7 @@ Output:
                   type="button"
                   morph="pill"
                   onClick={handleToggleBrowserVoicePreview}
-                  className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#FFE1D0] border border-[#DF6842]/35 text-[#783D28] text-[12px] font-semibold flex items-center gap-1.5 hover:bg-[#F47F55]/30"
+                  className="min-h-[40px] px-4 py-1.5 rounded-[10px] bg-[#FFE1D0] border border-[#DF6842]/35 text-[#783D28] text-[12px] font-semibold flex items-center gap-1.5 hover:bg-[#F47F55]/30"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>
@@ -1138,7 +1140,7 @@ Output:
                     tone="warm"
                     morph="pill"
                     onClick={handleAddDialogueTurn}
-                    className="min-h-[38px] flex items-center gap-1 rounded-full border border-[#EBD6C8] bg-[#FFF0E5] px-3.5 py-1 text-[12px] font-semibold text-[#783D28] hover:bg-[#FFE1D0]"
+                    className="min-h-[38px] flex items-center gap-1 rounded-[10px] border border-[#EBD6C8] bg-[#FFF0E5] px-3.5 py-1 text-[12px] font-semibold text-[#783D28] hover:bg-[#FFE1D0]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Speaker Turn
@@ -1149,11 +1151,11 @@ Output:
                   {dialogueTurns.map((turn, index) => (
                     <div
                       key={turn.id}
-                      className="rounded-[20px] border border-[#EBD6C8] bg-[#FFF8F3] p-3.5"
+                      className="rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] p-3.5"
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-[#FFE1D0] px-2.5 py-0.5 text-[11px] font-semibold text-[#783D28]">
+                          <span className="rounded-[6px] bg-[#FFE1D0] px-2.5 py-0.5 text-[11px] font-semibold text-[#783D28]">
                             Turn #{index + 1}
                           </span>
                           <M3Select
@@ -1284,7 +1286,7 @@ Output:
                     <M3RippleButton
                       type="button"
                       onClick={handleToggleBrowserVoicePreview}
-                      className="min-h-[44px] flex items-center gap-1.5 rounded-full border border-[#E6CFC2] bg-[#FCECE1] px-4 py-2 text-[13px] font-semibold text-[#783D28] hover:bg-[#FFE1D0]"
+                      className="min-h-[44px] flex items-center gap-1.5 rounded-[12px] border border-[#E6CFC2] bg-[#FCECE1] px-4 py-2 text-[13px] font-semibold text-[#783D28] hover:bg-[#FFE1D0]"
                     >
                       {isBrowserPreviewSpeaking ? (
                         <>
@@ -1303,7 +1305,7 @@ Output:
                       type="button"
                       disabled={isGeneratingScriptOnly}
                       onClick={handleGenerateDirectorScriptOnly}
-                      className="min-h-[44px] flex items-center gap-1.5 rounded-full border border-[#E6CFC2] bg-[#FFF8F3] px-4 py-2 text-[13px] font-semibold text-[#30251F] hover:border-[#F47F55] disabled:opacity-50"
+                      className="min-h-[44px] flex items-center gap-1.5 rounded-[12px] border border-[#E6CFC2] bg-[#FFF8F3] px-4 py-2 text-[13px] font-semibold text-[#30251F] hover:border-[#F47F55] disabled:opacity-50"
                     >
                       <FileText className="h-3.5 w-3.5 text-[#DF6842]" />
                       {isGeneratingScriptOnly
@@ -1316,7 +1318,7 @@ Output:
                     type="button"
                     disabled={isGeneratingAudio || !canModelProduceSpeech}
                     onClick={handleGenerateRealAudioOrInspect}
-                    className="min-h-[46px] flex items-center gap-2 rounded-full bg-[#F47F55] px-5 py-2.5 text-[13px] font-semibold text-[#30251F] shadow-xs transition-colors hover:bg-[#DF6842] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="min-h-[46px] flex items-center gap-2 rounded-[12px] bg-[#F47F55] px-5 py-2.5 text-[13px] font-semibold text-[#30251F] shadow-xs transition-colors hover:bg-[#DF6842] disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Sparkles className="h-4 w-4" />
                     {isGeneratingAudio ? 'Generating Audio...' : 'Generate Audio'}
@@ -1327,7 +1329,7 @@ Output:
                   type="button"
                   disabled={isGeneratingAudio}
                   onClick={handleGenerateRealAudioOrInspect}
-                  className="ml-auto min-h-[46px] flex items-center gap-2 rounded-full bg-[#F47F55] px-5 py-2.5 text-[13px] font-semibold text-[#30251F] shadow-xs transition-colors hover:bg-[#DF6842] disabled:opacity-50"
+                  className="ml-auto min-h-[46px] flex items-center gap-2 rounded-[12px] bg-[#F47F55] px-5 py-2.5 text-[13px] font-semibold text-[#30251F] shadow-xs transition-colors hover:bg-[#DF6842] disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" />
                   {isGeneratingAudio
@@ -1356,7 +1358,7 @@ Output:
           {isBrowserPreviewSpeaking && (
             <div className="rounded-[18px] border border-[#F47F55] bg-[#FFF0E5] p-4 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-[#FFE1D0] px-3 py-0.5 text-[11px] font-bold text-[#783D28]">
+                <span className="rounded-[6px] bg-[#FFE1D0] px-3 py-0.5 text-[11px] font-bold text-[#783D28]">
                   Browser voice, not model audio
                 </span>
                 <button
@@ -1478,7 +1480,7 @@ Output:
                     aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
                     className="min-h-[44px] min-w-[44px] p-0.5 flex shrink-0 items-center justify-center cursor-pointer"
                   >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F47F55] text-[#30251F] transition-colors hover:bg-[#DF6842]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#F47F55] text-[#30251F] transition-colors hover:bg-[#DF6842]">
                       {isPlaying ? (
                         <Pause className="h-4 w-4" />
                       ) : (
@@ -1524,7 +1526,7 @@ Output:
                         audioRef.current.playbackRate = nextSpeed;
                       }
                     }}
-                    className="min-h-[44px] min-w-[48px] rounded-full border border-[#EBD6C8] bg-[#FFFFFF] hover:bg-[#FCECE1] px-3 py-1 font-mono text-[12px] font-semibold text-[#30251F] cursor-pointer"
+                    className="min-h-[44px] min-w-[48px] rounded-[10px] border border-[#EBD6C8] bg-[#FFFFFF] hover:bg-[#FCECE1] px-3 py-1 font-mono text-[12px] font-semibold text-[#30251F] cursor-pointer"
                   >
                     {playbackSpeed}x
                   </M3RippleButton>
@@ -1548,7 +1550,7 @@ Output:
               </h4>
               <div className="flex items-center gap-1.5">
                 {mode !== 'audio-inspect' && (
-                  <span className="rounded-full bg-[#F3E6DE] px-2.5 py-0.5 text-[11px] font-semibold text-[#783D28]">
+                  <span className="rounded-[6px] bg-[#F3E6DE] px-2.5 py-0.5 text-[11px] font-semibold text-[#783D28]">
                     Script only
                   </span>
                 )}

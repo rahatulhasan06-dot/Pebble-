@@ -1,7 +1,10 @@
-import { ProviderType, ChatMessage, PROXY_ALLOWED_HOSTS, ThinkingLevel } from './types';
+import { ApiFormat, ProviderType, ChatMessage, ThinkingLevel } from './types';
 import {
   sanitizeErrorMessage,
+  redactSecretsFromText,
   guardedFetch,
+  ErrorCategory,
+  ErrorLayer,
 } from './phase3-error-interceptor';
 import { isEndpointUrlAllowed, safeFetch } from './phase4-security';
 import {
@@ -11,8 +14,80 @@ import {
   revokeConsent,
   AiConsentDeclinedError,
 } from './ai-consent';
+import {
+  detectApiFormat,
+  detectApiFormatWithMeta,
+  getApiFormatDisplayLabel,
+  getProviderCapabilities,
+  classifyEndpointTransport,
+  normalizeChatEndpointUrl,
+  normalizeModelsEndpointUrl,
+  isLocalhostEndpointUrl,
+  ResolvedApiFormat,
+  FormatDetectionSource,
+} from './universal-provider';
 
 export { isEndpointUrlAllowed, safeFetch, AiConsentDeclinedError };
+
+function resolveWireFormat(
+  endpointUrl: string,
+  provider: ProviderType,
+  apiFormat?: ApiFormat
+): ResolvedApiFormat {
+  return detectApiFormat(endpointUrl, apiFormat, provider);
+}
+
+const RESERVED_PAYLOAD_FIELDS = new Set([
+  'model',
+  'messages',
+  'contents',
+  'stream',
+  'api_key',
+  'apikey',
+  'authorization',
+  'headers',
+]);
+
+function mergeSafeOptionalParams(
+  target: Record<string, unknown>,
+  extraParams: Record<string, unknown>
+): void {
+  for (const [key, value] of Object.entries(extraParams)) {
+    if (!key || RESERVED_PAYLOAD_FIELDS.has(key.toLowerCase())) {
+      continue;
+    }
+    target[key] = value;
+  }
+}
+
+function mergeHeadersCaseInsensitive(
+  baseHeaders: Record<string, string>,
+  extraHeaders: Record<string, string>
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const lowerToOriginalKey = new Map<string, string>();
+
+  const setHeader = (k: string, v: string) => {
+    const trimmedKey = k.trim();
+    if (!trimmedKey) return;
+    const lower = trimmedKey.toLowerCase();
+    const existing = lowerToOriginalKey.get(lower);
+    if (existing && existing !== trimmedKey) {
+      delete result[existing];
+    }
+    lowerToOriginalKey.set(lower, trimmedKey);
+    result[trimmedKey] = v;
+  };
+
+  for (const [k, v] of Object.entries(baseHeaders)) {
+    if (typeof v === 'string' && v.length > 0) setHeader(k, v);
+  }
+  for (const [k, v] of Object.entries(extraHeaders)) {
+    if (typeof v === 'string') setHeader(k, v);
+  }
+
+  return result;
+}
 
 export interface BuiltAdapterRequest {
   targetUrl: string;
@@ -56,6 +131,7 @@ function isOpenAiReasoningOrModernModel(modelId: string): boolean {
  */
 export function buildProviderRequest(params: {
   provider: ProviderType;
+  apiFormat?: ApiFormat;
   modelId: string;
   endpointUrl: string;
   rawApiKey: string;
@@ -76,6 +152,7 @@ export function buildProviderRequest(params: {
 }): BuiltAdapterRequest {
   const {
     provider,
+    apiFormat,
     modelId,
     endpointUrl,
     rawApiKey,
@@ -94,6 +171,8 @@ export function buildProviderRequest(params: {
     tools,
     responseModalities,
   } = params;
+
+  const wireFormat = resolveWireFormat(endpointUrl, provider, apiFormat);
 
   const creativity =
     thinkingLevel === 'low'
@@ -153,14 +232,13 @@ export function buildProviderRequest(params: {
       m.llmPromptOverride ? { ...m, content: m.llmPromptOverride } : m
     );
 
-  if (provider === 'gemini') {
-    const base = endpointUrl.replace(/\/+$/, '');
-    const normalizedModelId = modelId.trim().replace(/^models\//, '');
-    const action = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
-    const targetUrl =
-      base.includes(':generateContent') || base.includes(':streamGenerateContent')
-        ? base
-        : `${base}/${encodeURIComponent(normalizedModelId)}:${action}`;
+  if (wireFormat === 'gemini') {
+    const targetUrl = normalizeChatEndpointUrl({
+      endpointUrl,
+      format: 'gemini',
+      modelId,
+      stream,
+    });
 
     const contents = validHistoryMessages.map((m) => {
       const parts: Array<Record<string, unknown>> = [];
@@ -199,7 +277,6 @@ export function buildProviderRequest(params: {
     const generationConfig: Record<string, unknown> = {
       temperature: creativity,
       maxOutputTokens: replyLength,
-      ...extraParams,
     };
 
     if (topP !== undefined && topP !== null) {
@@ -211,6 +288,7 @@ export function buildProviderRequest(params: {
     if (responseModalities && responseModalities.length > 0) {
       generationConfig.responseModalities = responseModalities;
     }
+    mergeSafeOptionalParams(generationConfig, extraParams);
 
     const payload: Record<string, unknown> = {
       contents,
@@ -229,17 +307,24 @@ export function buildProviderRequest(params: {
 
     return {
       targetUrl,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': cleanKey,
-        ...extraHeaders,
-      },
+      headers: mergeHeadersCaseInsensitive(
+        {
+          'Content-Type': 'application/json',
+          ...(cleanKey ? { 'x-goog-api-key': cleanKey } : {}),
+        },
+        extraHeaders
+      ),
       payload,
     };
   }
 
-  if (provider === 'anthropic') {
-    const targetUrl = endpointUrl.trim();
+  if (wireFormat === 'anthropic') {
+    const targetUrl = normalizeChatEndpointUrl({
+      endpointUrl,
+      format: 'anthropic',
+      modelId,
+      stream,
+    });
     const anthropicMessages = validHistoryMessages.map((m) => {
       if (m.attachments && m.attachments.length > 0) {
         const contentParts: Array<Record<string, unknown>> = [];
@@ -284,38 +369,51 @@ export function buildProviderRequest(params: {
       };
     });
 
+    const anthropicCaps = getProviderCapabilities(targetUrl, 'anthropic', modelId);
     const payload: Record<string, unknown> = {
       model: modelId,
       max_tokens: replyLength,
-      temperature: Math.min(creativity, 1.0),
       messages: anthropicMessages,
       ...(stream ? { stream: true } : {}),
-      ...extraParams,
     };
 
-    if (topP !== undefined && topP !== null) {
+    if (topP !== undefined && topP !== null && !anthropicCaps.supportsTopPWithTemperature) {
       payload.top_p = topP;
+    } else {
+      payload.temperature = Math.min(creativity, 1.0);
+      if (topP !== undefined && topP !== null) {
+        payload.top_p = topP;
+      }
     }
 
     if (systemInstruction && systemInstruction.trim()) {
       payload.system = systemInstruction.trim();
     }
 
+    mergeSafeOptionalParams(payload, extraParams);
+
     return {
       targetUrl,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': cleanKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-        ...extraHeaders,
-      },
+      headers: mergeHeadersCaseInsensitive(
+        {
+          'Content-Type': 'application/json',
+          ...(cleanKey ? { 'x-api-key': cleanKey } : {}),
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        extraHeaders
+      ),
       payload,
     };
   }
 
-  // OpenAI, OpenRouter, or Custom / Localhost OpenAI-compatible
-  const targetUrl = endpointUrl.trim();
+  // OpenAI-Compatible (OpenAI, OpenRouter, DeepSeek, Groq, xAI, Mistral, Together, Gemini OpenAI-compat, Localhost, etc.)
+  const targetUrl = normalizeChatEndpointUrl({
+    endpointUrl,
+    format: 'openai',
+    modelId,
+    stream,
+  });
   const formattedMessages: Array<{ role: string; content: any }> = [];
 
   if (systemInstruction && systemInstruction.trim()) {
@@ -358,65 +456,86 @@ export function buildProviderRequest(params: {
     }
   }
 
+  const targetHostname = (() => {
+    try {
+      return new URL(targetUrl).hostname.toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+
+  const capabilities = getProviderCapabilities(targetUrl, 'openai', modelId);
+  const isOfficialOpenAiHost =
+    targetHostname === 'api.openai.com' ||
+    (!targetHostname && provider === 'openai');
+  const isReasoningModel =
+    isOpenAiReasoningOrModernModel(modelId) ||
+    !capabilities.supportsTemperatureOnReasoning;
+
   const payload: Record<string, unknown> = {
     model: modelId,
     messages: formattedMessages,
-    ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
+    ...(stream
+      ? {
+          stream: true,
+          ...(capabilities.supportsStreamUsageOption
+            ? { stream_options: { include_usage: true } }
+            : {}),
+        }
+      : {}),
   };
 
-  if (provider === 'openai') {
+  if (isOfficialOpenAiHost || capabilities.usesMaxCompletionTokensForReasoning) {
     // Modern OpenAI API uses max_completion_tokens
     payload.max_completion_tokens = replyLength;
-    if (!isOpenAiReasoningOrModernModel(modelId)) {
+    if (!isReasoningModel) {
       payload.temperature = creativity;
-    } else if (thinkingLevel) {
+    } else if (thinkingLevel && capabilities.supportsReasoningEffort) {
       payload.reasoning_effort = thinkingLevel;
     }
   } else {
     payload.max_tokens = replyLength;
-    payload.temperature = creativity;
+    if (!isReasoningModel || capabilities.supportsTemperatureOnReasoning) {
+      payload.temperature = creativity;
+    }
   }
 
-  if (topP !== undefined && topP !== null) {
+  if (topP !== undefined && topP !== null && !isReasoningModel) {
     payload.top_p = topP;
   }
-  if (frequencyPenalty !== undefined && frequencyPenalty !== null) {
+  if (
+    frequencyPenalty !== undefined &&
+    frequencyPenalty !== null &&
+    capabilities.supportsFrequencyPenalty
+  ) {
     payload.frequency_penalty = frequencyPenalty;
   }
-  if (presencePenalty !== undefined && presencePenalty !== null) {
+  if (
+    presencePenalty !== undefined &&
+    presencePenalty !== null &&
+    capabilities.supportsPresencePenalty
+  ) {
     payload.presence_penalty = presencePenalty;
   }
-  if (seed !== undefined && seed !== null) {
+  if (seed !== undefined && seed !== null && capabilities.supportsSeed) {
     payload.seed = seed;
   }
 
-  Object.assign(payload, extraParams);
+  mergeSafeOptionalParams(payload, extraParams);
+
+  const openAiHeaders = mergeHeadersCaseInsensitive(
+    {
+      'Content-Type': 'application/json',
+      ...(cleanKey ? { Authorization: `Bearer ${cleanKey}` } : {}),
+    },
+    extraHeaders
+  );
 
   return {
     targetUrl,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${cleanKey}`,
-      ...extraHeaders,
-    },
+    headers: openAiHeaders,
     payload,
   };
-}
-
-/**
- * Determines if a target URL host is on the proxy allowlist.
- * Localhost or custom hosts MUST be called directly from the browser.
- */
-function isHostAllowlistedForProxy(targetUrl: string): boolean {
-  try {
-    const parsed = new URL(targetUrl);
-    return (
-      parsed.protocol === 'https:' &&
-      PROXY_ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())
-    );
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -425,10 +544,11 @@ function isHostAllowlistedForProxy(targetUrl: string): boolean {
  * and preserved if the user clicks Stop.
  */
 async function consumeSseStream(
-  provider: ProviderType,
+  wireFormat: ResolvedApiFormat,
   bodyStream: ReadableStream<Uint8Array>,
   onChunk: (accumulatedText: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onReasoning?: (accumulatedReasoning: string) => void
 ): Promise<{
   text: string;
   totalTokens?: number;
@@ -441,11 +561,178 @@ async function consumeSseStream(
   const decoder = new TextDecoder();
   let buffer = '';
   let accumulated = '';
+  let reasoningAccumulated = '';
   let totalTokens: number | undefined;
   let inputTokens: number | undefined;
   let outputTokens: number | undefined;
   const groundingCitations: Array<{ title: string; url: string }> = [];
   const codeExecutions: Array<{ code: string; result?: string }> = [];
+
+  let streamErrorEvent: Error | null = null;
+
+  const processSseLine = (rawLine: string) => {
+    const line = rawLine.replace(/\r$/, '').trim();
+    if (!line || line.startsWith(':') || line.startsWith('event:')) return;
+    let dataStr = '';
+    if (line.startsWith('data:')) {
+      dataStr = line.slice(5).trim();
+    } else if (line.startsWith('{') && line.endsWith('}')) {
+      // Support NDJSON / chunked JSON line streams (e.g. Ollama / custom proxies omitting "data:")
+      dataStr = line;
+    } else {
+      return;
+    }
+    if (!dataStr || dataStr === '[DONE]') return;
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(dataStr);
+    } catch {
+      // Ignore non-JSON keepalive lines
+      return;
+    }
+
+    // Surface inline provider SSE error events (Anthropic, OpenAI, OpenRouter, Gemini)
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.type === 'error' || parsed.error) {
+        const inlineMsg =
+          extractProviderErrorMessage(parsed) ||
+          'Upstream provider reported an error during streaming.';
+        const err = new Error(inlineMsg);
+        if (typeof parsed.error?.code === 'number') {
+          (err as any).httpStatus = parsed.error.code;
+        }
+        streamErrorEvent = err;
+        return;
+      }
+    }
+
+    if (wireFormat === 'gemini') {
+      const parts = parsed.candidates?.[0]?.content?.parts || [];
+      const visibleDelta = parts
+        .filter((p: any) => !p.thought)
+        .map((p: any) => p.text || '')
+        .join('');
+      const thoughtDelta = parts
+        .filter((p: any) => p.thought)
+        .map((p: any) => p.text || '')
+        .join('');
+      if (thoughtDelta) {
+        reasoningAccumulated += thoughtDelta;
+        onReasoning?.(reasoningAccumulated);
+      }
+      if (visibleDelta) {
+        accumulated += visibleDelta;
+        onChunk(accumulated);
+      }
+      if (typeof parsed.usageMetadata?.totalTokenCount === 'number') {
+        totalTokens = parsed.usageMetadata.totalTokenCount;
+      }
+      if (typeof parsed.usageMetadata?.promptTokenCount === 'number') {
+        inputTokens = parsed.usageMetadata.promptTokenCount;
+      }
+      if (typeof parsed.usageMetadata?.candidatesTokenCount === 'number') {
+        outputTokens = parsed.usageMetadata.candidatesTokenCount;
+      }
+
+      // Extract Google Search Grounding metadata (strictly allow http/https URLs)
+      const gm = parsed.candidates?.[0]?.groundingMetadata;
+      if (gm?.groundingChunks && Array.isArray(gm.groundingChunks)) {
+        for (const chunk of gm.groundingChunks) {
+          if (typeof chunk.web?.uri === 'string') {
+            try {
+              const parsedUri = new URL(chunk.web.uri);
+              if (parsedUri.protocol === 'https:' || parsedUri.protocol === 'http:') {
+                const safeUrl = parsedUri.toString();
+                if (!groundingCitations.some((c) => c.url === safeUrl)) {
+                  groundingCitations.push({
+                    title: chunk.web.title || parsedUri.hostname,
+                    url: safeUrl,
+                  });
+                }
+              }
+            } catch {
+              // Ignore malformed or non-HTTP grounding URIs
+            }
+          }
+        }
+      }
+
+      // Extract Python Sandbox Code Execution parts
+      for (const p of parts) {
+        if (p.executableCode?.code) {
+          codeExecutions.push({
+            code: p.executableCode.code,
+            result: undefined,
+          });
+        } else if (p.codeExecutionResult?.output && codeExecutions.length > 0) {
+          codeExecutions[codeExecutions.length - 1].result = p.codeExecutionResult.output;
+        }
+      }
+    } else if (wireFormat === 'anthropic') {
+      if (
+        parsed.type === 'content_block_delta' &&
+        typeof parsed.delta?.text === 'string'
+      ) {
+        accumulated += parsed.delta.text;
+        onChunk(accumulated);
+      } else if (
+        parsed.type === 'content_block_delta' &&
+        typeof parsed.delta?.thinking === 'string'
+      ) {
+        reasoningAccumulated += parsed.delta.thinking;
+        onReasoning?.(reasoningAccumulated);
+      }
+      if (typeof parsed.message?.usage?.input_tokens === 'number') {
+        inputTokens = parsed.message.usage.input_tokens;
+      }
+      if (typeof parsed.usage?.output_tokens === 'number') {
+        outputTokens = (outputTokens ?? 0) + parsed.usage.output_tokens;
+        totalTokens = (inputTokens ?? 0) + (outputTokens ?? 0);
+      }
+    } else {
+      // OpenAI / OpenRouter / Responses API / Ollama / Custom SSE
+      const deltaObj = parsed.choices?.[0]?.delta;
+      const responsesApiDelta =
+        parsed.type === 'response.output_text.delta' && typeof parsed.delta === 'string'
+          ? parsed.delta
+          : '';
+      const delta =
+        deltaObj?.content ??
+        parsed.choices?.[0]?.text ??
+        parsed.choices?.[0]?.message?.content ??
+        parsed.message?.content ??
+        responsesApiDelta ??
+        '';
+      const reasoningDelta =
+        deltaObj?.reasoning_content ??
+        deltaObj?.reasoning ??
+        (parsed.type === 'response.reasoning_summary_text.delta' &&
+        typeof parsed.delta === 'string'
+          ? parsed.delta
+          : '') ??
+        '';
+      if (typeof reasoningDelta === 'string' && reasoningDelta.length > 0) {
+        reasoningAccumulated += reasoningDelta;
+        onReasoning?.(reasoningAccumulated);
+      }
+      if (typeof delta === 'string' && delta.length > 0) {
+        accumulated += delta;
+        onChunk(accumulated);
+      }
+      if (parsed.usage) {
+        if (typeof parsed.usage.total_tokens === 'number') {
+          totalTokens = parsed.usage.total_tokens;
+        }
+        if (typeof parsed.usage.prompt_tokens === 'number') {
+          inputTokens = parsed.usage.prompt_tokens;
+        }
+        if (typeof parsed.usage.completion_tokens === 'number') {
+          outputTokens = parsed.usage.completion_tokens;
+        }
+      }
+    }
+  };
 
   const onAbort = () => {
     reader.cancel().catch(() => {});
@@ -477,107 +764,14 @@ async function consumeSseStream(
           abortErr.name = 'AbortError';
           throw abortErr;
         }
-        const line = rawLine.trim();
-        if (!line || !line.startsWith('data:')) continue;
-        const dataStr = line.slice(5).trim();
-        if (dataStr === '[DONE]') continue;
+        processSseLine(rawLine);
+      }
+    }
 
-        try {
-          const parsed = JSON.parse(dataStr);
-          if (provider === 'gemini') {
-            const delta =
-              parsed.candidates?.[0]?.content?.parts
-                ?.map((p: any) => p.text || '')
-                .join('') || '';
-            if (delta) {
-              accumulated += delta;
-              onChunk(accumulated);
-            }
-            if (typeof parsed.usageMetadata?.totalTokenCount === 'number') {
-              totalTokens = parsed.usageMetadata.totalTokenCount;
-            }
-            if (typeof parsed.usageMetadata?.promptTokenCount === 'number') {
-              inputTokens = parsed.usageMetadata.promptTokenCount;
-            }
-            if (typeof parsed.usageMetadata?.candidatesTokenCount === 'number') {
-              outputTokens = parsed.usageMetadata.candidatesTokenCount;
-            }
-
-            // Extract Google Search Grounding metadata (strictly allow http/https URLs)
-            const gm = parsed.candidates?.[0]?.groundingMetadata;
-            if (gm?.groundingChunks && Array.isArray(gm.groundingChunks)) {
-              for (const chunk of gm.groundingChunks) {
-                if (typeof chunk.web?.uri === 'string') {
-                  try {
-                    const parsedUri = new URL(chunk.web.uri);
-                    if (parsedUri.protocol === 'https:' || parsedUri.protocol === 'http:') {
-                      const safeUrl = parsedUri.toString();
-                      if (!groundingCitations.some((c) => c.url === safeUrl)) {
-                        groundingCitations.push({
-                          title: chunk.web.title || parsedUri.hostname,
-                          url: safeUrl,
-                        });
-                      }
-                    }
-                  } catch {
-                    // Ignore malformed or non-HTTP grounding URIs
-                  }
-                }
-              }
-            }
-
-            // Extract Python Sandbox Code Execution parts
-            const parts = parsed.candidates?.[0]?.content?.parts || [];
-            for (const p of parts) {
-              if (p.executableCode?.code) {
-                codeExecutions.push({
-                  code: p.executableCode.code,
-                  result: undefined,
-                });
-              } else if (p.codeExecutionResult?.output && codeExecutions.length > 0) {
-                codeExecutions[codeExecutions.length - 1].result = p.codeExecutionResult.output;
-              }
-            }
-          } else if (provider === 'anthropic') {
-            if (
-              parsed.type === 'content_block_delta' &&
-              typeof parsed.delta?.text === 'string'
-            ) {
-              accumulated += parsed.delta.text;
-              onChunk(accumulated);
-            }
-            if (typeof parsed.message?.usage?.input_tokens === 'number') {
-              inputTokens = parsed.message.usage.input_tokens;
-            }
-            if (typeof parsed.usage?.output_tokens === 'number') {
-              outputTokens = (outputTokens ?? 0) + parsed.usage.output_tokens;
-              totalTokens = (inputTokens ?? 0) + (outputTokens ?? 0);
-            }
-          } else {
-            // OpenAI / OpenRouter / Custom SSE
-            const delta =
-              parsed.choices?.[0]?.delta?.content ??
-              parsed.choices?.[0]?.text ??
-              '';
-            if (typeof delta === 'string' && delta.length > 0) {
-              accumulated += delta;
-              onChunk(accumulated);
-            }
-            if (parsed.usage) {
-              if (typeof parsed.usage.total_tokens === 'number') {
-                totalTokens = parsed.usage.total_tokens;
-              }
-              if (typeof parsed.usage.prompt_tokens === 'number') {
-                inputTokens = parsed.usage.prompt_tokens;
-              }
-              if (typeof parsed.usage.completion_tokens === 'number') {
-                outputTokens = parsed.usage.completion_tokens;
-              }
-            }
-          }
-        } catch {
-          // Ignore non-JSON keepalive lines
-        }
+    const trailing = buffer + decoder.decode();
+    if (trailing.trim()) {
+      for (const rawLine of trailing.split('\n')) {
+        processSseLine(rawLine);
       }
     }
   } finally {
@@ -585,8 +779,17 @@ async function consumeSseStream(
     reader.releaseLock();
   }
 
+  if (streamErrorEvent && !accumulated && !reasoningAccumulated) {
+    throw streamErrorEvent;
+  }
+
+  const finalText = accumulated || reasoningAccumulated;
+  if (!accumulated && reasoningAccumulated) {
+    onChunk(reasoningAccumulated);
+  }
+
   return {
-    text: accumulated,
+    text: finalText,
     totalTokens,
     inputTokens,
     outputTokens,
@@ -595,19 +798,268 @@ async function consumeSseStream(
   };
 }
 
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isHtmlContentType(res: Response): boolean {
+  return (res.headers.get('content-type') || '').toLowerCase().includes('text/html');
+}
+
+export type RelayErrorOrigin =
+  | 'relay_html'
+  | 'relay_404'
+  | 'relay_invalid_json'
+  | 'relay_network'
+  | 'upstream_html'
+  | 'upstream_error';
+
 /**
- * Executes a streaming chat completion call:
- * 1. Checks client-side circuit breaker via `guardedFetch(scope)`.
- * 2. Calls provider directly from browser first (keys stay between browser & provider).
- * 3. Falls back to allowlisted `/api/byok-proxy` if CORS blocks direct browser call.
+ * Shared JSON relay helper for non-streaming / multimodal workspace requests (Image, Video, Voice, Models).
+ * Handles automatic HTML warm-up retry, HTML detection, and consistent JSON envelope unwrapping.
+ */
+export async function relayJsonFetch(params: {
+  scope: string;
+  targetUrl: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  headers: Record<string, string>;
+  payload?: unknown;
+  connectionId?: string;
+  userId?: string;
+  signal?: AbortSignal;
+  customFetchImpl?: typeof fetch;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  data: any;
+  error?: string;
+  errorOrigin?: RelayErrorOrigin;
+}> {
+  const maxWarmupRetries = 2;
+  let lastHtmlStatus = 200;
+
+  for (let attempt = 0; attempt <= maxWarmupRetries; attempt++) {
+    let relayRes: Response;
+    try {
+      relayRes = await guardedFetch(
+        params.scope,
+        '/api/ai-relay',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(params.userId ? { 'x-pebble-user-id': params.userId } : {}),
+          },
+          body: JSON.stringify({
+            targetUrl: params.targetUrl,
+            method: params.method || 'POST',
+            headers: params.headers,
+            ...(params.connectionId ? { connectionId: params.connectionId } : {}),
+            ...(params.userId ? { userId: params.userId } : {}),
+            ...(params.payload !== undefined ? { payload: params.payload } : {}),
+          }),
+          signal: params.signal,
+        },
+        params.customFetchImpl
+      );
+    } catch (netErr) {
+      if (netErr instanceof Error && netErr.name === 'AbortError') {
+        throw netErr;
+      }
+      return {
+        ok: false,
+        status: 503,
+        data: null,
+        error: `Could not reach app backend relay (/api/ai-relay): ${
+          netErr instanceof Error ? netErr.message : String(netErr)
+        }`,
+        errorOrigin: 'relay_network',
+      };
+    }
+
+    const rawText = await relayRes.text();
+    const trimmed = rawText.trim();
+    const isHtml =
+      isHtmlContentType(relayRes) ||
+      /^<!doctype\s+html/i.test(trimmed) ||
+      /^<html[\s>]/i.test(trimmed);
+
+    if (isHtml) {
+      lastHtmlStatus = relayRes.status;
+      if (attempt < maxWarmupRetries && !params.signal?.aborted) {
+        const delayMs = params.customFetchImpl ? 10 : 1500 + attempt * 500;
+        await sleepWithAbort(delayMs, params.signal);
+        continue;
+      }
+      return {
+        ok: false,
+        status: lastHtmlStatus || 502,
+        data: null,
+        error: `Server API relay returned an HTML warm-up or sign-in page (HTTP ${lastHtmlStatus}). Ensure the Express backend server is running and reload the app.`,
+        errorOrigin: 'relay_html',
+      };
+    }
+
+    let parsed: any = {};
+    try {
+      parsed = trimmed ? JSON.parse(trimmed) : {};
+    } catch {
+      return {
+        ok: false,
+        status: relayRes.status || 502,
+        data: null,
+        error: `Server API relay returned invalid JSON (HTTP ${relayRes.status}).`,
+        errorOrigin: 'relay_invalid_json',
+      };
+    }
+
+    if (
+      relayRes.status === 404 &&
+      parsed &&
+      typeof parsed === 'object' &&
+      parsed.errorOrigin === 'relay_not_found'
+    ) {
+      return {
+        ok: false,
+        status: 404,
+        data: parsed,
+        error:
+          typeof parsed.error === 'string'
+            ? parsed.error
+            : 'API relay route (/api/ai-relay) not found (HTTP 404).',
+        errorOrigin: 'relay_404',
+      };
+    }
+
+    const effectiveStatus =
+      typeof parsed.status === 'number' ? parsed.status : relayRes.status;
+    const isOk = Boolean(parsed.ok ?? relayRes.ok);
+    const errorOrigin: RelayErrorOrigin | undefined = isOk
+      ? undefined
+      : parsed.errorOrigin === 'upstream_html'
+      ? 'upstream_html'
+      : 'upstream_error';
+
+    return {
+      ok: isOk,
+      status: effectiveStatus,
+      data: 'data' in parsed ? parsed.data : parsed,
+      error: typeof parsed.error === 'string' ? parsed.error : undefined,
+      errorOrigin,
+    };
+  }
+
+  return {
+    ok: false,
+    status: lastHtmlStatus || 502,
+    data: null,
+    error: `Server API relay returned an HTML warm-up or sign-in page (HTTP ${lastHtmlStatus}).`,
+    errorOrigin: 'relay_html',
+  };
+}
+
+export interface ByokTransportDiagnosticLog {
+  provider: ProviderType;
+  modelId: string;
+  resolvedApiFormat: ResolvedApiFormat;
+  configuredHostname: string;
+  normalizedTargetHostname: string;
+  classifiedTransport: 'remote_https' | 'local_loopback' | 'local_lan' | 'invalid';
+  transportMode: 'server_relay' | 'browser_direct_local' | 'browser_direct_lan' | 'rejected_invalid';
+  requestPath: string;
+  httpStatus?: number;
+  responseContentType?: string;
+  errorOrigin?: string;
+}
+
+const recentTransportDiagnostics: ByokTransportDiagnosticLog[] = [];
+
+export function getRecentTransportDiagnostics(): ReadonlyArray<ByokTransportDiagnosticLog> {
+  return recentTransportDiagnostics;
+}
+
+function recordSafeTransportDiagnostic(entry: ByokTransportDiagnosticLog): void {
+  recentTransportDiagnostics.push(entry);
+  if (recentTransportDiagnostics.length > 50) {
+    recentTransportDiagnostics.shift();
+  }
+  console.info('[Pebble BYOK Transport]', {
+    provider: entry.provider,
+    modelId: entry.modelId,
+    resolvedApiFormat: entry.resolvedApiFormat,
+    configuredHostname: entry.configuredHostname,
+    normalizedTargetHostname: entry.normalizedTargetHostname,
+    classifiedTransport: entry.classifiedTransport,
+    transportMode: entry.transportMode,
+    requestPath: entry.requestPath,
+    ...(entry.httpStatus !== undefined ? { httpStatus: entry.httpStatus } : {}),
+    ...(entry.responseContentType !== undefined
+      ? { responseContentType: entry.responseContentType }
+      : {}),
+    ...(entry.errorOrigin !== undefined ? { errorOrigin: entry.errorOrigin } : {}),
+  });
+}
+
+function safeExtractHostname(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return 'unconfigured';
+  try {
+    const parsed = new URL(
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    );
+    return parsed.port
+      ? `${parsed.hostname.toLowerCase()}:${parsed.port}`
+      : parsed.hostname.toLowerCase();
+  } catch {
+    return 'invalid-hostname';
+  }
+}
+
+function safeExtractUrlWithoutQuerySecrets(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.delete('key');
+    u.searchParams.delete('api_key');
+    u.searchParams.delete('apikey');
+    u.searchParams.delete('token');
+    return `${u.origin}${u.pathname}${u.search}`;
+  } catch {
+    return rawUrl.split('?')[0] || 'invalid-url';
+  }
+}
+
+/**
+ * Executes a streaming chat completion call through a single universal transport pipeline:
+ * 1. Remote HTTPS endpoints (Gemini, OpenAI, Anthropic, OpenRouter, DeepSeek, Groq, custom HTTPS)
+ *    always route server-side through `POST /api/ai-relay` (avoids CORS & iframe restrictions).
+ * 2. Same-device `http://localhost` / `http://127.0.0.1` endpoints call directly from the browser.
+ * 3. Private LAN endpoints use a separately validated local-network transport branch.
  * 4. Streams partial tokens via `onPartialUpdate` so stopping mid-generation preserves partial text.
- * 5. Sanitizes any error with `sanitizeErrorMessage` to ensure 0 key leakage.
+ * 5. Sanitizes any error with `sanitizeErrorMessage` so API keys are never echoed.
  */
 export async function executeByokChatCompletion(params: {
   provider: ProviderType;
+  apiFormat?: ApiFormat;
   modelId: string;
   endpointUrl: string;
   rawApiKey: string;
+  connectionId?: string;
+  userId?: string;
   messages: ChatMessage[];
   systemInstruction?: string;
   workspaceId?: string;
@@ -626,11 +1078,18 @@ export async function executeByokChatCompletion(params: {
   tools?: Array<Record<string, unknown>>;
   responseModalities?: Array<string>;
   onPartialUpdate?: (partialText: string) => void;
+  onReasoningUpdate?: (reasoningText: string) => void;
+  onStatusUpdate?: (status: string) => void;
   customFetchImpl?: typeof fetch;
 }): Promise<AdapterResponseResult> {
   // Enforce AI data-sharing consent gate BEFORE any external network request
   await ensureAiConsent(params.provider, params.endpointUrl);
 
+  const wireFormat = resolveWireFormat(
+    params.endpointUrl,
+    params.provider,
+    params.apiFormat
+  );
   const scope = params.scopeOverride || params.modelId || 'global';
   const startTime = performance.now();
   let partialAccumulated = '';
@@ -644,148 +1103,331 @@ export async function executeByokChatCompletion(params: {
     params.onPartialUpdate?.(textSoFar);
   };
 
-  const isGeminiServerRouted =
-    (params.provider === 'gemini' ||
-      params.endpointUrl.toLowerCase().includes('generativelanguage.googleapis.com')) &&
-    !params.endpointUrl.includes('localhost') &&
-    !params.endpointUrl.includes('127.0.0.1');
+  const genericPrompt = `You are a helpful assistant in the ${
+    params.workspaceName || params.workspaceId || 'default'
+  } workspace.`;
+
+  const configuredHostname = safeExtractHostname(params.endpointUrl);
+  const preClassification = classifyEndpointTransport(params.endpointUrl);
+
+  const builtStream = buildProviderRequest({
+    ...params,
+    apiFormat: wireFormat,
+    systemInstruction: params.systemInstruction || genericPrompt,
+    stream: true,
+  });
+
+  const normalizedTargetHostname = safeExtractHostname(builtStream.targetUrl);
+  const targetHostLabel = normalizedTargetHostname || configuredHostname || 'endpoint';
+  const transportInfo =
+    preClassification.kind === 'invalid'
+      ? preClassification
+      : classifyEndpointTransport(builtStream.targetUrl);
+
+  const resolvedTransportMode: ByokTransportDiagnosticLog['transportMode'] =
+    transportInfo.kind === 'remote_https'
+      ? 'server_relay'
+      : transportInfo.kind === 'local_loopback'
+      ? 'browser_direct_local'
+      : transportInfo.kind === 'local_lan'
+      ? 'browser_direct_lan'
+      : 'rejected_invalid';
+
+  const resolvedRequestPath =
+    resolvedTransportMode === 'server_relay'
+      ? '/api/ai-relay'
+      : resolvedTransportMode === 'rejected_invalid'
+      ? 'none'
+      : safeExtractUrlWithoutQuerySecrets(builtStream.targetUrl);
 
   const performOutboundFetch = async (): Promise<Response> => {
-    // Gemini API calls always run server-side through /api/workspace-gateway
-    if (isGeminiServerRouted) {
-      const validMessages = params.messages
-        .filter(
-          (m) =>
-            !m.isError &&
-            !m.excludeFromHistory &&
-            ((m.llmPromptOverride ?? m.content).trim().length > 0 ||
-              (m.attachments && m.attachments.length > 0))
-        )
-        .map((m) => ({
-          role: m.role,
-          content: m.llmPromptOverride ?? m.content,
-          attachments: m.attachments,
-        }));
-
-      const normalizedModelId = params.modelId.trim().replace(/^models\//, '');
-
-      const gatewayRes = await guardedFetch(
-        `${scope}:gateway`,
-        '/api/workspace-gateway',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-byok-api-key': params.rawApiKey.trim(),
-            'x-byok-provider': 'gemini',
-          },
-          body: JSON.stringify({
-            workspaceId: params.workspaceId || 'default',
-            modelId: normalizedModelId,
-            messages: validMessages,
-            userSystemSuffix: params.systemInstruction,
-            creativity: params.creativity,
-            replyLength: params.replyLength,
-            tools: params.tools,
-            thinkingLevel: params.thinkingLevel,
-            topP: params.topP,
-            frequencyPenalty: params.frequencyPenalty,
-            presencePenalty: params.presencePenalty,
-            seed: params.seed,
-            optionalParamsJson: params.optionalParamsJson,
-            responseModalities: params.responseModalities,
-          }),
-          signal: params.signal,
-        },
-        params.customFetchImpl
+    // Rule 4: Invalid endpoints return a configuration error before attempting any network request.
+    if (transportInfo.kind === 'invalid') {
+      const configErr = new Error(
+        `Invalid endpoint configuration: ${
+          transportInfo.diagnosticHint ||
+          'Provide a valid public HTTPS URL or local endpoint.'
+        }`
       );
-
-      const gwContentType = (gatewayRes.headers.get('content-type') || '').toLowerCase();
-      if (gwContentType.includes('text/html')) {
-        throw new Error(
-          `Server Gemini gateway returned an HTML page (HTTP ${gatewayRes.status}). Please reload the app and try again.`
-        );
-      }
-
-      return gatewayRes;
+      (configErr as any).httpStatus = 400;
+      (configErr as any).errorOrigin = 'invalid_endpoint';
+      recordSafeTransportDiagnostic({
+        provider: params.provider,
+        modelId: params.modelId,
+        resolvedApiFormat: wireFormat,
+        configuredHostname,
+        normalizedTargetHostname,
+        classifiedTransport: 'invalid',
+        transportMode: 'rejected_invalid',
+        requestPath: 'none',
+        httpStatus: 400,
+        errorOrigin: 'invalid_endpoint',
+      });
+      throw configErr;
     }
 
-    const genericPrompt = `You are a helpful assistant in the ${
-      params.workspaceName || params.workspaceId || 'default'
-    } workspace.`;
-
-    const builtStream = buildProviderRequest({
-      ...params,
-      systemInstruction: params.systemInstruction || genericPrompt,
-      stream: true,
-    });
-
-    if (!isEndpointUrlAllowed(builtStream.targetUrl)) {
+    // Hard Invariant Guard: No public HTTPS endpoint may EVER enter a browser-direct branch.
+    const isTargetHttps = builtStream.targetUrl.trim().toLowerCase().startsWith('https://');
+    if (
+      isTargetHttps &&
+      transportInfo.kind !== 'remote_https' &&
+      transportInfo.kind !== 'local_loopback' &&
+      transportInfo.kind !== 'local_lan'
+    ) {
       throw new Error(
-        `Outbound connection to unauthorized host blocked by Content Security Policy: ${builtStream.targetUrl}`
+        'Transport invariant violation: public HTTPS endpoint was not routed to server relay.'
       );
     }
 
-    // 1. Direct browser HTTPS first for non-Gemini providers (with allowlisted proxy fallback on CORS/network failure)
-    try {
-      return await guardedFetch(
-        scope,
-        builtStream.targetUrl,
-        {
-          method: 'POST',
-          headers: builtStream.headers,
-          body: JSON.stringify(builtStream.payload),
-          signal: params.signal,
-        },
-        params.customFetchImpl
-      );
-    } catch (directErr) {
-      if (directErr instanceof Error && directErr.name === 'AbortError') {
-        throw directErr;
-      }
-      if (
-        directErr instanceof Error &&
-        directErr.message.toLowerCase().includes('circuit breaker')
-      ) {
-        throw directErr;
-      }
-      if (!isHostAllowlistedForProxy(builtStream.targetUrl)) {
+    // Rule 2: Localhost loopback endpoints use browser-direct transport only when explicitly supported.
+    if (transportInfo.kind === 'local_loopback') {
+      if (isTargetHttps && !/^(localhost|127\.0\.0\.1|\[::1\])/i.test(normalizedTargetHostname)) {
         throw new Error(
-          `Direct browser connection to ${builtStream.targetUrl} failed (check CORS or ensure your localhost server is running).`
+          `Transport guard blocked public HTTPS host "${normalizedTargetHostname}" from entering browser-direct local loopback branch.`
         );
       }
-
-      // 2. Fallback to same-origin allowlisted BYOK proxy only if browser CORS/network blocked the direct request
-      const proxyRes = await guardedFetch(
-        `${scope}:proxy`,
-        '/api/byok-proxy',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            targetUrl: builtStream.targetUrl,
+      try {
+        const res = await guardedFetch(
+          scope,
+          builtStream.targetUrl,
+          {
             method: 'POST',
             headers: builtStream.headers,
-            payload: builtStream.payload,
-            stream: true,
-          }),
-          signal: params.signal,
-        },
-        params.customFetchImpl
-      );
-
-      const proxyContentType = (proxyRes.headers.get('content-type') || '').toLowerCase();
-      if (proxyContentType.includes('text/html')) {
-        throw new Error(
-          `Direct browser connection to ${new URL(builtStream.targetUrl).hostname} failed and the server proxy is unavailable on this host. Check your internet connection, API key, or browser privacy extensions.`
+            body: JSON.stringify(builtStream.payload),
+            signal: params.signal,
+          },
+          params.customFetchImpl
         );
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'local_loopback',
+          transportMode: 'browser_direct_local',
+          requestPath: resolvedRequestPath,
+          httpStatus: res.status,
+          responseContentType: res.headers.get('content-type') || '',
+        });
+        return res;
+      } catch (localErr) {
+        if (localErr instanceof Error && localErr.name === 'AbortError') {
+          throw localErr;
+        }
+        const rawLocalMsg =
+          localErr instanceof Error ? localErr.message : String(localErr);
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'local_loopback',
+          transportMode: 'browser_direct_local',
+          requestPath: resolvedRequestPath,
+          httpStatus: 0,
+          errorOrigin: 'browser_direct_local_failed',
+        });
+        const wrappedErr = new Error(
+          `Local loopback connection to ${targetHostLabel} failed (${rawLocalMsg}). Verify your local server (Ollama / LM Studio / vLLM) is running on this port and allows browser CORS (e.g. OLLAMA_ORIGINS="*").`
+        );
+        (wrappedErr as any).errorOrigin = 'browser_direct_local_failed';
+        throw wrappedErr;
+      }
+    }
+
+    // Rule 3: Private LAN endpoints use a separately validated local-network transport
+    // and are NEVER silently routed through the public HTTPS relay.
+    if (transportInfo.kind === 'local_lan') {
+      if (
+        typeof window !== 'undefined' &&
+        window.location?.protocol === 'https:' &&
+        builtStream.targetUrl.trim().toLowerCase().startsWith('http://')
+      ) {
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'local_lan',
+          transportMode: 'browser_direct_lan',
+          requestPath: resolvedRequestPath,
+          httpStatus: 0,
+          errorOrigin: 'lan_mixed_content_blocked',
+        });
+        const lanErr = new Error(
+          `Private LAN endpoint ${targetHostLabel} uses plain HTTP while Pebble is loaded over HTTPS. Browsers block mixed-content HTTP requests to private LAN hosts from secure HTTPS contexts; expose the LAN endpoint over HTTPS or use a localhost tunnel.`
+        );
+        (lanErr as any).errorOrigin = 'lan_mixed_content_blocked';
+        throw lanErr;
       }
 
-      return proxyRes;
+      try {
+        const res = await guardedFetch(
+          scope,
+          builtStream.targetUrl,
+          {
+            method: 'POST',
+            headers: builtStream.headers,
+            body: JSON.stringify(builtStream.payload),
+            signal: params.signal,
+          },
+          params.customFetchImpl
+        );
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'local_lan',
+          transportMode: 'browser_direct_lan',
+          requestPath: resolvedRequestPath,
+          httpStatus: res.status,
+          responseContentType: res.headers.get('content-type') || '',
+        });
+        return res;
+      } catch (lanErr) {
+        if (lanErr instanceof Error && lanErr.name === 'AbortError') {
+          throw lanErr;
+        }
+        const rawLanMsg =
+          lanErr instanceof Error ? lanErr.message : String(lanErr);
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'local_lan',
+          transportMode: 'browser_direct_lan',
+          requestPath: resolvedRequestPath,
+          httpStatus: 0,
+          errorOrigin: 'browser_direct_lan_failed',
+        });
+        const wrappedLanErr = new Error(
+          `Local LAN connection to ${targetHostLabel} failed (${rawLanMsg}). Verify the private LAN host is reachable on your local network and enables cross-origin headers (CORS).`
+        );
+        (wrappedLanErr as any).errorOrigin = 'browser_direct_lan_failed';
+        throw wrappedLanErr;
+      }
     }
+
+    // Rule 1: All public HTTPS endpoints ALWAYS route through POST /api/ai-relay (NEVER browser-direct).
+    const maxWarmupRetries = 3;
+    let lastHtmlStatus = 200;
+
+    for (let attempt = 0; attempt <= maxWarmupRetries; attempt++) {
+      let relayRes: Response;
+      try {
+        relayRes = await guardedFetch(
+          `${scope}:relay`,
+          '/api/ai-relay',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(params.userId ? { 'x-pebble-user-id': params.userId } : {}),
+            },
+            body: JSON.stringify({
+              targetUrl: builtStream.targetUrl,
+              method: 'POST',
+              headers: builtStream.headers,
+              payload: builtStream.payload,
+              stream: true,
+              ...(params.connectionId ? { connectionId: params.connectionId } : {}),
+              ...(params.userId ? { userId: params.userId } : {}),
+            }),
+            signal: params.signal,
+          },
+          params.customFetchImpl
+        );
+      } catch (relayNetErr) {
+        if (relayNetErr instanceof Error && relayNetErr.name === 'AbortError') {
+          throw relayNetErr;
+        }
+        const rawRelayMsg =
+          relayNetErr instanceof Error ? relayNetErr.message : String(relayNetErr);
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'remote_https',
+          transportMode: 'server_relay',
+          requestPath: '/api/ai-relay',
+          httpStatus: 503,
+          errorOrigin: 'relay_network',
+        });
+        const backendErr = new Error(
+          `Application backend relay (/api/ai-relay) could not be reached while forwarding request to ${targetHostLabel} (${rawRelayMsg}). Verify the Express server is running and reload the app.`
+        );
+        (backendErr as any).httpStatus = 503;
+        (backendErr as any).errorOrigin = 'relay_network';
+        throw backendErr;
+      }
+
+      const relayCt = relayRes.headers.get('content-type') || '';
+      if (!isHtmlContentType(relayRes)) {
+        if (attempt > 0) {
+          params.onStatusUpdate?.(`Connecting to ${targetHostLabel}…`);
+        }
+        recordSafeTransportDiagnostic({
+          provider: params.provider,
+          modelId: params.modelId,
+          resolvedApiFormat: wireFormat,
+          configuredHostname,
+          normalizedTargetHostname,
+          classifiedTransport: 'remote_https',
+          transportMode: 'server_relay',
+          requestPath: '/api/ai-relay',
+          httpStatus: relayRes.status,
+          responseContentType: relayCt,
+        });
+        return relayRes;
+      }
+
+      lastHtmlStatus = relayRes.status;
+      try {
+        await relayRes.body?.cancel();
+      } catch {
+        // ignore body cancel error
+      }
+
+      if (attempt < maxWarmupRetries && !params.signal?.aborted) {
+        params.onStatusUpdate?.('Waking up server relay, retrying…');
+        const delayMs = params.customFetchImpl ? 10 : 1500 + attempt * 500;
+        await sleepWithAbort(delayMs, params.signal);
+        continue;
+      }
+    }
+
+    recordSafeTransportDiagnostic({
+      provider: params.provider,
+      modelId: params.modelId,
+      resolvedApiFormat: wireFormat,
+      configuredHostname,
+      normalizedTargetHostname,
+      classifiedTransport: 'remote_https',
+      transportMode: 'server_relay',
+      requestPath: '/api/ai-relay',
+      httpStatus: lastHtmlStatus,
+      responseContentType: 'text/html',
+      errorOrigin: 'relay_html',
+    });
+    const htmlErr = new Error(
+      `Server API relay returned an HTML warm-up or sign-in page (HTTP ${lastHtmlStatus}). Ensure the Express backend server is running and reload the app.`
+    );
+    (htmlErr as any).httpStatus = lastHtmlStatus;
+    (htmlErr as any).errorOrigin = 'relay_html';
+    throw htmlErr;
   };
 
   try {
+    params.onStatusUpdate?.(`Connecting to ${targetHostLabel}…`);
     let response = await performOutboundFetch();
     let busyRetriesUsed = 0;
     const maxBusyRetries = 2;
@@ -800,20 +1442,10 @@ export async function executeByokChatCompletion(params: {
     ) {
       busyRetriesUsed += 1;
       params.onPartialUpdate?.('The server is busy, retrying...');
-      const jitterMs = 1000 + Math.floor(Math.random() * 2000);
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, jitterMs);
-        if (params.signal) {
-          params.signal.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer);
-              reject(new DOMException('Aborted', 'AbortError'));
-            },
-            { once: true }
-          );
-        }
-      });
+      const jitterMs = params.customFetchImpl
+        ? 10
+        : 1000 + Math.floor(Math.random() * 2000);
+      await sleepWithAbort(jitterMs, params.signal);
       response = await performOutboundFetch();
     }
 
@@ -833,6 +1465,13 @@ export async function executeByokChatCompletion(params: {
       } catch {
         // raw text
       }
+      const parsedOrigin =
+        parsedErr &&
+        typeof parsedErr === 'object' &&
+        typeof (parsedErr as any).errorOrigin === 'string'
+          ? ((parsedErr as any).errorOrigin as string)
+          : undefined;
+
       const parsedRetryAfter =
         retryAfterHeader && Number.isFinite(Number(retryAfterHeader))
           ? Number(retryAfterHeader)
@@ -853,6 +1492,9 @@ export async function executeByokChatCompletion(params: {
         `HTTP ${response.status}: ${msg}${retrySuffix}`
       );
       (errWithStatus as any).httpStatus = response.status;
+      if (parsedOrigin) {
+        (errWithStatus as any).errorOrigin = parsedOrigin;
+      }
       if (parsedRetryAfter) {
         (errWithStatus as any).retryAfterSec = parsedRetryAfter;
       }
@@ -860,7 +1502,8 @@ export async function executeByokChatCompletion(params: {
     }
 
     // Handle SSE stream if returned
-    if (contentType.includes('text/event-stream') && response.body) {
+    if (contentType.toLowerCase().includes('text/event-stream') && response.body) {
+      params.onStatusUpdate?.(`Connected to ${targetHostLabel} · waiting for first token…`);
       const {
         text,
         totalTokens,
@@ -869,19 +1512,26 @@ export async function executeByokChatCompletion(params: {
         groundingCitations,
         codeExecutions,
       } = await consumeSseStream(
-        params.provider,
+        wireFormat,
         response.body,
         handleChunk,
-        params.signal
+        params.signal,
+        params.onReasoningUpdate
       );
       const elapsed = elapsedMs();
+      const finalContent = text || partialAccumulated;
+      if (!finalContent || !finalContent.trim()) {
+        throw new Error(
+          'Provider stream completed with an empty response. Verify the Model ID, selected API format, and max token settings.'
+        );
+      }
       const tokPerSec =
         totalTokens && elapsed > 0
           ? Math.round((totalTokens / (elapsed / 1000)) * 10) / 10
           : undefined;
 
       return {
-        content: text || partialAccumulated || 'Empty streamed response.',
+        content: finalContent,
         tokenCount: totalTokens,
         inputTokens,
         outputTokens,
@@ -894,7 +1544,8 @@ export async function executeByokChatCompletion(params: {
       };
     }
 
-    // Fallback JSON response parsing if upstream returned standard JSON instead of SSE
+    // Fallback JSON or buffered SSE response parsing if upstream returned non-event-stream headers
+    params.onStatusUpdate?.(`Reading response from ${targetHostLabel}…`);
     const rawBodyText = await response.text();
     const trimmedBody = rawBodyText.trim();
     if (
@@ -902,16 +1553,70 @@ export async function executeByokChatCompletion(params: {
       /^<!doctype\s+html/i.test(trimmedBody) ||
       /^<html[\s>]/i.test(trimmedBody)
     ) {
-      throw new Error(
+      const htmlErr = new Error(
         `Received an HTML webpage instead of an AI provider JSON response (HTTP ${response.status}). Check your endpoint URL or network connection.`
       );
+      (htmlErr as any).httpStatus = response.status;
+      (htmlErr as any).errorOrigin = 'upstream_html';
+      throw htmlErr;
     }
+
+    // Some local or custom gateways return SSE frames with text/plain content-type
+    if (
+      /^(event:|data:)/m.test(trimmedBody) &&
+      !trimmedBody.startsWith('{') &&
+      !trimmedBody.startsWith('[')
+    ) {
+      const sseBytes = new TextEncoder().encode(rawBodyText);
+      const sseStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(sseBytes);
+          controller.close();
+        },
+      });
+      const parsedSse = await consumeSseStream(
+        wireFormat,
+        sseStream,
+        handleChunk,
+        params.signal,
+        params.onReasoningUpdate
+      );
+      const elapsed = elapsedMs();
+      const finalContent = parsedSse.text || partialAccumulated;
+      if (!finalContent || !finalContent.trim()) {
+        throw new Error(
+          'Provider stream completed with an empty response. Verify the Model ID, selected API format, and max token settings.'
+        );
+      }
+      const tokPerSec =
+        parsedSse.totalTokens && elapsed > 0
+          ? Math.round((parsedSse.totalTokens / (elapsed / 1000)) * 10) / 10
+          : undefined;
+      return {
+        content: finalContent,
+        tokenCount: parsedSse.totalTokens,
+        inputTokens: parsedSse.inputTokens,
+        outputTokens: parsedSse.outputTokens,
+        tokensPerSecond: tokPerSec,
+        firstTokenMs: firstTokenMs ?? elapsed,
+        responseTimeMs: elapsed,
+        httpStatus: response.status,
+        groundingCitations: parsedSse.groundingCitations,
+        codeExecutions: parsedSse.codeExecutions,
+      };
+    }
+
     let jsonPayload: any;
     try {
-      jsonPayload = trimmedBody ? JSON.parse(trimmedBody) : {};
+      jsonPayload = trimmedBody ? JSON.parse(trimmedBody) : null;
     } catch {
       throw new Error(
         `Provider returned a non-JSON response (HTTP ${response.status}): ${trimmedBody.slice(0, 140) || 'empty body'}`
+      );
+    }
+    if (!jsonPayload) {
+      throw new Error(
+        `Provider returned an empty response body (HTTP ${response.status}).`
       );
     }
     if (
@@ -932,6 +1637,9 @@ export async function executeByokChatCompletion(params: {
         `HTTP ${proxyStatus} error from provider.`;
       const proxyErr = new Error(`HTTP ${proxyStatus}: ${proxyErrMsg}`);
       (proxyErr as any).httpStatus = proxyStatus;
+      if (typeof (jsonPayload as any).errorOrigin === 'string') {
+        (proxyErr as any).errorOrigin = (jsonPayload as any).errorOrigin;
+      }
       throw proxyErr;
     }
 
@@ -943,10 +1651,7 @@ export async function executeByokChatCompletion(params: {
         ? (jsonPayload as any).data
         : jsonPayload;
 
-    const { text, totalTokens } = parseProviderResponse(
-      params.provider,
-      unwrapped
-    );
+    const { text, totalTokens } = parseProviderResponse(wireFormat, unwrapped);
     handleChunk(text);
 
     const elapsed = elapsedMs();
@@ -980,25 +1685,44 @@ export async function executeByokChatCompletion(params: {
     const safeError = new Error(sanitized.sanitizedMessage);
     (safeError as any).httpStatus = sanitized.httpStatus;
     (safeError as any).category = sanitized.category;
+    (safeError as any).layer = sanitized.layer;
+    (safeError as any).errorOrigin =
+      (err as any)?.errorOrigin || sanitized.errorOrigin;
     throw safeError;
   }
 }
 
+export type ModelDiscoveryStatusKind =
+  | 'ok'
+  | 'unsupported_endpoint'
+  | 'auth_failed'
+  | 'relay_error'
+  | 'network_error';
+
 /**
- * Dynamically fetches the live list of available model IDs from the provider's `/models` endpoint
- * using the user's API key (direct browser fetch first, allowlisted proxy fallback).
+ * Dynamically fetches the live list of available model IDs from the provider's `/models` endpoint.
+ * Remote HTTPS endpoints route through `/api/ai-relay`; localhost / LAN servers run browser-direct.
  */
 export async function fetchProviderModelsList(params: {
   provider: ProviderType;
+  apiFormat?: ApiFormat;
   endpointUrl: string;
   rawApiKey: string;
+  connectionId?: string;
+  userId?: string;
   customHeadersJson?: string;
+  modelsEndpointOverride?: string;
+  customFetchImpl?: typeof fetch;
 }): Promise<{
   ok: boolean;
   models: string[];
   httpStatus: number;
   message: string;
+  statusKind: ModelDiscoveryStatusKind;
 }> {
+  const cleanKey = (params.rawApiKey || '').trim();
+  const scrub = (msg: string) => redactSecretsFromText(msg, [cleanKey]);
+
   try {
     await ensureAiConsent(params.provider, params.endpointUrl);
   } catch (consentErr) {
@@ -1006,256 +1730,392 @@ export async function fetchProviderModelsList(params: {
       ok: false,
       models: [],
       httpStatus: 499,
-      message:
+      statusKind: 'network_error',
+      message: scrub(
         consentErr instanceof Error
           ? consentErr.message
-          : 'AI data-sharing consent declined.',
+          : 'AI data-sharing consent declined.'
+      ),
     };
   }
 
-  const cleanKey = params.rawApiKey.trim();
   let extraHeaders: Record<string, string> = {};
   if (params.customHeadersJson && params.customHeadersJson.trim()) {
-    const parsed = JSON.parse(params.customHeadersJson);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      extraHeaders = parsed as Record<string, string>;
-    }
-  }
-
-  let modelsUrl = '';
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    ...extraHeaders,
-  };
-
-  if (params.provider === 'gemini') {
-    const base = params.endpointUrl.replace(/\/+$/, '');
-    modelsUrl = base.includes('/models')
-      ? base.split(':generateContent')[0]
-      : 'https://generativelanguage.googleapis.com/v1beta/models';
-    headers['x-goog-api-key'] = cleanKey;
-  } else if (params.provider === 'anthropic') {
-    modelsUrl = 'https://api.anthropic.com/v1/models';
-    headers['x-api-key'] = cleanKey;
-    headers['anthropic-version'] = '2023-06-01';
-    headers['anthropic-dangerous-direct-browser-access'] = 'true';
-  } else if (params.provider === 'openai') {
-    modelsUrl = 'https://api.openai.com/v1/models';
-    headers['Authorization'] = `Bearer ${cleanKey}`;
-  } else if (params.provider === 'openrouter') {
-    modelsUrl = 'https://openrouter.ai/api/v1/models';
-    headers['Authorization'] = `Bearer ${cleanKey}`;
-  } else {
-    // Derive /models from custom endpoint URL
     try {
-      const u = new URL(params.endpointUrl.trim());
-      u.pathname = u.pathname
-        .replace(/\/chat\/completions\/?$/, '/models')
-        .replace(/\/completions\/?$/, '/models');
-      if (!u.pathname.endsWith('/models')) {
-        u.pathname = u.pathname.replace(/\/+$/, '') + '/models';
+      const parsed = JSON.parse(params.customHeadersJson);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === 'string') extraHeaders[k] = v;
+        }
       }
-      modelsUrl = u.toString();
     } catch {
       return {
         ok: false,
         models: [],
         httpStatus: 400,
-        message: 'Invalid custom endpoint URL.',
+        statusKind: 'network_error',
+        message: 'Custom HTTP Headers must be a valid JSON object.',
       };
-    }
-    if (cleanKey) {
-      headers['Authorization'] = `Bearer ${cleanKey}`;
     }
   }
 
-  const isGeminiModelsUrl =
-    params.provider === 'gemini' ||
-    modelsUrl.toLowerCase().includes('generativelanguage.googleapis.com');
+  const wireFormat = resolveWireFormat(
+    params.endpointUrl,
+    params.provider,
+    params.apiFormat
+  );
 
-  const fetchViaServerProxy = async (): Promise<{
-    ok: boolean;
-    status: number;
-    data: any;
-    errorMessage?: string;
-  }> => {
-    const proxyRes = await guardedFetch('models-discovery:proxy', '/api/byok-proxy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetUrl: modelsUrl,
-        method: 'GET',
-        headers,
-      }),
-    });
-    const proxyRawText = await proxyRes.text();
-    const proxyContentType = (proxyRes.headers.get('content-type') || '').toLowerCase();
-    if (
-      proxyContentType.includes('text/html') ||
-      /^<!doctype\s+html/i.test(proxyRawText.trim()) ||
-      /^<html[\s>]/i.test(proxyRawText.trim())
-    ) {
-      return {
-        ok: false,
-        status: proxyRes.status || 502,
-        data: null,
-        errorMessage:
-          'Server proxy returned an HTML page instead of JSON while fetching models. Please reload the app and try again.',
-      };
-    }
-    let proxyJson: any;
-    try {
-      proxyJson = proxyRawText.trim() ? JSON.parse(proxyRawText) : {};
-    } catch {
-      return {
-        ok: false,
-        status: proxyRes.status || 502,
-        data: null,
-        errorMessage: `Server proxy returned invalid JSON (HTTP ${proxyRes.status}).`,
-      };
-    }
-    const resolvedStatus = proxyJson.status || proxyRes.status;
-    const resolvedData = proxyJson.data;
-    if (!proxyJson.ok) {
-      const msg =
-        extractProviderErrorMessage(resolvedData) ||
-        proxyJson.error ||
-        `HTTP ${resolvedStatus} error`;
-      return {
-        ok: false,
-        status: resolvedStatus,
-        data: resolvedData,
-        errorMessage: msg,
-      };
-    }
-    return { ok: true, status: resolvedStatus, data: resolvedData };
+  const modelsUrl = normalizeModelsEndpointUrl(
+    params.endpointUrl,
+    wireFormat,
+    params.modelsEndpointOverride
+  );
+  const transportInfo = classifyEndpointTransport(modelsUrl);
+  if (transportInfo.kind === 'invalid') {
+    return {
+      ok: false,
+      models: [],
+      httpStatus: 400,
+      statusKind: 'network_error',
+      message:
+        transportInfo.diagnosticHint ||
+        'Please enter a valid Endpoint / Base URL (e.g. https://api.openai.com/v1).',
+    };
+  }
+
+  const baseHeaders: Record<string, string> = {
+    Accept: 'application/json',
   };
+
+  if (wireFormat === 'gemini') {
+    if (cleanKey) baseHeaders['x-goog-api-key'] = cleanKey;
+  } else if (wireFormat === 'anthropic') {
+    if (cleanKey) baseHeaders['x-api-key'] = cleanKey;
+    baseHeaders['anthropic-version'] = '2023-06-01';
+    baseHeaders['anthropic-dangerous-direct-browser-access'] = 'true';
+  } else {
+    if (cleanKey) baseHeaders['Authorization'] = `Bearer ${cleanKey}`;
+  }
+
+  const headers = mergeHeadersCaseInsensitive(baseHeaders, extraHeaders);
+  const fetchFn = params.customFetchImpl || fetch;
 
   try {
     let status = 200;
     let payloadData: any = null;
 
-    if (isGeminiModelsUrl) {
-      // Always route Gemini /models discovery server-side
-      const proxied = await fetchViaServerProxy();
-      if (!proxied.ok) {
-        return {
-          ok: false,
-          models: [],
-          httpStatus: proxied.status,
-          message: proxied.errorMessage || `HTTP ${proxied.status} error`,
-        };
-      }
-      status = proxied.status;
-      payloadData = proxied.data;
-    } else {
+    if (
+      transportInfo.kind === 'local_loopback' ||
+      transportInfo.kind === 'local_lan'
+    ) {
+      let directRes: Response;
       try {
-        const directRes = await fetch(modelsUrl, {
+        directRes = await fetchFn(modelsUrl, {
           method: 'GET',
           headers,
         });
-        status = directRes.status;
-        const rawText = await directRes.text();
-        try {
-          payloadData = rawText ? JSON.parse(rawText) : {};
-        } catch {
-          payloadData = { raw: rawText };
-        }
-        if (!directRes.ok) {
-          const msg =
-            extractProviderErrorMessage(payloadData) ||
-            `HTTP ${status} while fetching models`;
-          return { ok: false, models: [], httpStatus: status, message: msg };
-        }
+      } catch (localErr) {
+        const rawErr =
+          localErr instanceof Error ? localErr.message : String(localErr);
+        const hint =
+          transportInfo.kind === 'local_loopback'
+            ? 'Verify the local server is running and CORS is enabled (e.g. OLLAMA_ORIGINS="*").'
+            : 'Verify the local network server is reachable and allows browser CORS.';
+        return {
+          ok: false,
+          models: [],
+          httpStatus: 0,
+          statusKind: 'network_error',
+          message: scrub(`Could not reach ${modelsUrl}: ${rawErr}. ${hint}`),
+        };
+      }
+
+      status = directRes.status;
+      const rawText = await directRes.text();
+      if (
+        isHtmlContentType(directRes) ||
+        /^<!doctype\s+html/i.test(rawText.trim()) ||
+        /^<html[\s>]/i.test(rawText.trim())
+      ) {
+        return {
+          ok: false,
+          models: [],
+          httpStatus: status,
+          statusKind: status === 404 ? 'unsupported_endpoint' : 'network_error',
+          message:
+            'Endpoint returned an HTML webpage instead of a JSON models list. Verify your base URL or enter the Model ID manually.',
+        };
+      }
+      try {
+        payloadData = rawText ? JSON.parse(rawText) : {};
       } catch {
-        if (!isHostAllowlistedForProxy(modelsUrl)) {
+        payloadData = { raw: rawText };
+      }
+
+      if (!directRes.ok) {
+        if (status === 401 || status === 403) {
           return {
             ok: false,
             models: [],
-            httpStatus: 0,
-            message:
-              'Could not reach custom /models endpoint directly from browser (check CORS or local server).',
+            httpStatus: status,
+            statusKind: 'auth_failed',
+            message: scrub(
+              extractProviderErrorMessage(payloadData) ||
+                `HTTP ${status}: Authentication failed while listing models.`
+            ),
           };
         }
-        const proxied = await fetchViaServerProxy();
-        if (!proxied.ok) {
+        if (status === 404 || status === 405) {
           return {
             ok: false,
             models: [],
-            httpStatus: proxied.status,
-            message: proxied.errorMessage || `HTTP ${proxied.status} error`,
+            httpStatus: status,
+            statusKind: 'unsupported_endpoint',
+            message: `HTTP ${status}: This endpoint does not expose a /models list. You can still type your Model ID manually.`,
           };
         }
-        status = proxied.status;
-        payloadData = proxied.data;
+        return {
+          ok: false,
+          models: [],
+          httpStatus: status,
+          statusKind: 'network_error',
+          message: scrub(
+            extractProviderErrorMessage(payloadData) ||
+              `HTTP ${status} while fetching models.`
+          ),
+        };
+      }
+    } else {
+      const relayResult = await relayJsonFetch({
+        targetUrl: modelsUrl,
+        method: 'GET',
+        headers,
+        connectionId: params.connectionId,
+        userId: params.userId,
+        scope: 'models-discovery:relay',
+        customFetchImpl: params.customFetchImpl,
+      });
+
+      status = relayResult.status;
+      payloadData = relayResult.data;
+
+      if (!relayResult.ok) {
+        if (
+          relayResult.errorOrigin === 'relay_html' ||
+          relayResult.errorOrigin === 'relay_404' ||
+          relayResult.errorOrigin === 'relay_invalid_json' ||
+          relayResult.errorOrigin === 'relay_network'
+        ) {
+          return {
+            ok: false,
+            models: [],
+            httpStatus: status,
+            statusKind: 'relay_error',
+            message: scrub(
+              relayResult.error ||
+                'App backend relay (/api/ai-relay) is unavailable.'
+            ),
+          };
+        }
+
+        if (status === 401 || status === 403) {
+          return {
+            ok: false,
+            models: [],
+            httpStatus: status,
+            statusKind: 'auth_failed',
+            message: scrub(
+              extractProviderErrorMessage(payloadData) ||
+                relayResult.error ||
+                `HTTP ${status}: Authentication failed while listing models.`
+            ),
+          };
+        }
+
+        if (status === 404 || status === 405) {
+          return {
+            ok: false,
+            models: [],
+            httpStatus: status,
+            statusKind: 'unsupported_endpoint',
+            message: `HTTP ${status}: Provider does not expose a /models list at ${new URL(modelsUrl).pathname}. You can still enter your Model ID manually.`,
+          };
+        }
+
+        const msg =
+          extractProviderErrorMessage(payloadData) ||
+          relayResult.error ||
+          `HTTP ${status} error while fetching models.`;
+        return {
+          ok: false,
+          models: [],
+          httpStatus: status,
+          statusKind: 'network_error',
+          message: scrub(msg),
+        };
       }
     }
 
-    const discovered = extractModelsListFromPayload(
-      params.provider,
-      payloadData
-    );
+    const discovered = extractModelsListFromPayload(wireFormat, payloadData);
     return {
       ok: true,
       models: discovered,
       httpStatus: status,
-      message: `HTTP ${status} OK · Discovered ${discovered.length} models from ${new URL(modelsUrl).hostname}`,
+      statusKind: 'ok',
+      message: `HTTP ${status} OK · Discovered ${discovered.length} model${discovered.length === 1 ? '' : 's'} from ${new URL(modelsUrl).hostname}`,
     };
   } catch (err) {
     return {
       ok: false,
       models: [],
       httpStatus: 0,
-      message:
-        err instanceof Error ? err.message : 'Failed to fetch /models list.',
+      statusKind: 'network_error',
+      message: scrub(
+        err instanceof Error ? err.message : 'Failed to fetch /models list.'
+      ),
     };
   }
 }
 
-function extractModelsListFromPayload(
-  provider: ProviderType,
+export function extractModelsListFromPayload(
+  wireFormat: ResolvedApiFormat,
   data: any
 ): string[] {
-  if (!data || typeof data !== 'object') return [];
+  if (!data) return [];
 
-  if (provider === 'gemini' && Array.isArray(data.models)) {
-    return data.models
-      .filter(
-        (m: any) =>
-          !Array.isArray(m.supportedGenerationMethods) ||
-          m.supportedGenerationMethods.includes('generateContent')
+  const dedupe = (list: string[]): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of list) {
+      const cleaned = item.trim();
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        out.push(cleaned);
+      }
+    }
+    return out;
+  };
+
+  if (Array.isArray(data)) {
+    return dedupe(
+      data.map((m: any) =>
+        typeof m === 'string'
+          ? m
+          : String(m?.id || m?.name || m?.model || '')
       )
-      .map((m: any) => String(m.name || '').replace(/^models\//, ''))
-      .filter(Boolean);
+    );
   }
 
+  if (typeof data !== 'object') return [];
+
+  if (wireFormat === 'gemini' && Array.isArray(data.models)) {
+    return dedupe(
+      data.models
+        .filter(
+          (m: any) =>
+            !Array.isArray(m?.supportedGenerationMethods) ||
+            m.supportedGenerationMethods.includes('generateContent')
+        )
+        .map((m: any) => String(m?.name || '').replace(/^models\//, ''))
+    );
+  }
+
+  // Standard OpenAI / Anthropic / OpenRouter / Groq / DeepSeek / Fireworks / Mistral: { data: [...] }
   if (Array.isArray(data.data)) {
-    return data.data
-      .map((m: any) => String(m.id || m.name || ''))
-      .filter(Boolean);
+    return dedupe(
+      data.data.map((m: any) =>
+        typeof m === 'string'
+          ? m
+          : String(m?.id || m?.name || m?.model || '')
+      )
+    );
   }
 
+  // Ollama (/api/tags) & Gemini-like gateways: { models: [...] }
   if (Array.isArray(data.models)) {
-    return data.models
-      .map((m: any) =>
-        typeof m === 'string' ? m : String(m.id || m.name || m.model || '')
+    return dedupe(
+      data.models.map((m: any) =>
+        typeof m === 'string'
+          ? m
+          : String(m?.id || m?.name || m?.model || '')
       )
-      .filter(Boolean);
+    );
+  }
+
+  // Alternative gateway envelopes: { result: [...] } / { items: [...] } / { model_ids: [...] }
+  const altArray = Array.isArray(data.result)
+    ? data.result
+    : Array.isArray(data.items)
+    ? data.items
+    : Array.isArray(data.model_ids)
+    ? data.model_ids
+    : null;
+
+  if (altArray) {
+    return dedupe(
+      altArray.map((m: any) =>
+        typeof m === 'string'
+          ? m
+          : String(m?.id || m?.name || m?.model || '')
+      )
+    );
   }
 
   return [];
 }
 
+export type ConnectionStageStatus = 'pass' | 'warn' | 'fail' | 'skipped';
+
+export interface ConnectionDiagnosticStage {
+  id:
+    | 'config'
+    | 'backend_health'
+    | 'connectivity'
+    | 'auth'
+    | 'model_discovery'
+    | 'generation'
+    | 'response_validation';
+  label: string;
+  status: ConnectionStageStatus;
+  detail: string;
+  latencyMs?: number;
+}
+
+export interface ConnectionTestDiagnostics {
+  protocol: ResolvedApiFormat;
+  protocolLabel: string;
+  protocolSource: FormatDetectionSource;
+  transport: 'server_relay' | 'browser_direct_local' | 'browser_direct_lan';
+  hostname: string;
+  errorLayer?: ErrorLayer;
+  errorCategory?: ErrorCategory;
+  stages: ConnectionDiagnosticStage[];
+}
+
 /**
- * Tests a model connection live (first checking /models discovery and running a minimal probe).
+ * Multi-stage live connection diagnostic using the exact same transport pipeline as real chat.
+ * Stages:
+ *   A. Configuration & protocol validation
+ *   B. Backend relay health check (/api/health, remote HTTPS only)
+ *   C. Endpoint connectivity
+ *   D. Authentication validation
+ *   E. Optional /models discovery
+ *   F. Real minimal generation request
+ *   G. Response validity verification
  */
 export async function testModelConnection(params: {
   provider: ProviderType;
+  apiFormat?: ApiFormat;
   modelId: string;
   endpointUrl: string;
   rawApiKey: string;
+  connectionId?: string;
+  userId?: string;
   customHeadersJson?: string;
   optionalParamsJson?: string;
+  modelsEndpointOverride?: string;
+  customFetchImpl?: typeof fetch;
+  skipBackendHealthCheck?: boolean;
 }): Promise<{
   ok: boolean;
   httpStatus: number;
@@ -1263,32 +2123,343 @@ export async function testModelConnection(params: {
   discoveredModelsCount?: number;
   discoveredModels?: string[];
   message: string;
+  diagnostics: ConnectionTestDiagnostics;
 }> {
   const startTime = performance.now();
-  try {
-    await ensureAiConsent(params.provider, params.endpointUrl);
+  const cleanKey = (params.rawApiKey || '').trim();
+  const scrub = (msg: string) => redactSecretsFromText(msg, [cleanKey]);
 
-    // 1. Discover available models from /models endpoint
-    const discovery = await fetchProviderModelsList({
-      provider: params.provider,
-      endpointUrl: params.endpointUrl,
-      rawApiKey: params.rawApiKey,
-      customHeadersJson: params.customHeadersJson,
-    });
+  const detection = detectApiFormatWithMeta(
+    params.endpointUrl,
+    params.apiFormat,
+    params.provider
+  );
+  const transportInfo = classifyEndpointTransport(params.endpointUrl);
+  const transportLabel: ConnectionTestDiagnostics['transport'] =
+    transportInfo.kind === 'local_loopback'
+      ? 'browser_direct_local'
+      : transportInfo.kind === 'local_lan'
+      ? 'browser_direct_lan'
+      : 'server_relay';
 
-    // 2. If user specified a modelId, also verify completion or return discovery result
-    if (!params.modelId.trim() && discovery.ok) {
-      const latencyMs = Math.round(performance.now() - startTime);
+  const stages: ConnectionDiagnosticStage[] = [
+    { id: 'config', label: 'Configuration', status: 'skipped', detail: 'Pending' },
+    { id: 'backend_health', label: 'Backend Relay', status: 'skipped', detail: 'Pending' },
+    { id: 'connectivity', label: 'Endpoint Reachable', status: 'skipped', detail: 'Pending' },
+    { id: 'auth', label: 'Authentication', status: 'skipped', detail: 'Pending' },
+    { id: 'model_discovery', label: 'Model Discovery', status: 'skipped', detail: 'Pending' },
+    { id: 'generation', label: 'Test Generation', status: 'skipped', detail: 'Pending' },
+    { id: 'response_validation', label: 'Response Valid', status: 'skipped', detail: 'Pending' },
+  ];
+
+  const setStage = (
+    id: ConnectionDiagnosticStage['id'],
+    status: ConnectionStageStatus,
+    detail: string,
+    latencyMs?: number
+  ) => {
+    const idx = stages.findIndex((s) => s.id === id);
+    if (idx !== -1) {
+      stages[idx] = { ...stages[idx], status, detail: scrub(detail), latencyMs };
+    }
+  };
+
+  const makeDiagnostics = (
+    errorLayer?: ErrorLayer,
+    errorCategory?: ErrorCategory
+  ): ConnectionTestDiagnostics => ({
+    protocol: detection.format,
+    protocolLabel: getApiFormatDisplayLabel(detection.format),
+    protocolSource: detection.source,
+    transport: transportLabel,
+    hostname: transportInfo.hostname || 'invalid-url',
+    errorLayer,
+    errorCategory,
+    stages,
+  });
+
+  // Stage A: Configuration & protocol validation
+  if (transportInfo.kind === 'invalid') {
+    const detail =
+      transportInfo.diagnosticHint || 'Endpoint URL is missing or invalid.';
+    setStage('config', 'fail', detail);
+    return {
+      ok: false,
+      httpStatus: 400,
+      latencyMs: Math.round(performance.now() - startTime),
+      message: detail,
+      diagnostics: makeDiagnostics('application', 'invalid_payload'),
+    };
+  }
+
+  if (params.customHeadersJson && params.customHeadersJson.trim()) {
+    try {
+      const parsed = JSON.parse(params.customHeadersJson);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Custom headers must be a JSON object.');
+      }
+    } catch {
+      const detail = 'Custom HTTP Headers must be a valid JSON object.';
+      setStage('config', 'fail', detail);
       return {
-        ok: true,
-        httpStatus: discovery.httpStatus,
-        latencyMs,
-        discoveredModelsCount: discovery.models.length,
-        discoveredModels: discovery.models,
-        message: `HTTP ${discovery.httpStatus} OK · ${discovery.models.length} models discovered (${latencyMs} ms)`,
+        ok: false,
+        httpStatus: 400,
+        latencyMs: Math.round(performance.now() - startTime),
+        message: detail,
+        diagnostics: makeDiagnostics('application', 'invalid_payload'),
       };
     }
+  }
 
+  if (params.optionalParamsJson && params.optionalParamsJson.trim()) {
+    try {
+      const parsed = JSON.parse(params.optionalParamsJson);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Optional params must be a JSON object.');
+      }
+    } catch {
+      const detail = 'Extra Request Body Parameters must be a valid JSON object.';
+      setStage('config', 'fail', detail);
+      return {
+        ok: false,
+        httpStatus: 400,
+        latencyMs: Math.round(performance.now() - startTime),
+        message: detail,
+        diagnostics: makeDiagnostics('application', 'invalid_payload'),
+      };
+    }
+  }
+
+  setStage(
+    'config',
+    'pass',
+    `${getApiFormatDisplayLabel(detection.format)} (${detection.source}) via ${
+      transportLabel === 'server_relay' ? 'Server Relay' : 'Browser Direct'
+    }`
+  );
+
+  // Consent gate
+  try {
+    await ensureAiConsent(params.provider, params.endpointUrl);
+  } catch (consentErr) {
+    const msg =
+      consentErr instanceof Error
+        ? consentErr.message
+        : 'AI data-sharing consent declined.';
+    setStage('connectivity', 'fail', msg);
+    return {
+      ok: false,
+      httpStatus: 499,
+      latencyMs: Math.round(performance.now() - startTime),
+      message: msg,
+      diagnostics: makeDiagnostics('application', 'unknown_error'),
+    };
+  }
+
+  // Stage B: Backend relay health check (remote HTTPS endpoints only)
+  const fetchFn = params.customFetchImpl || fetch;
+  if (transportInfo.kind === 'remote_https' && !params.skipBackendHealthCheck) {
+    const healthStart = performance.now();
+    try {
+      const healthRes = await fetchFn('/api/health', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const healthText = await healthRes.text();
+      const healthElapsed = Math.round(performance.now() - healthStart);
+      const isHtml =
+        isHtmlContentType(healthRes) ||
+        /^<!doctype\s+html/i.test(healthText.trim()) ||
+        /^<html[\s>]/i.test(healthText.trim());
+
+      if (isHtml) {
+        const msg = `App backend health check (/api/health) returned HTML (HTTP ${healthRes.status}) instead of JSON. The Express API server is not handling /api/* routes — this is NOT an API key issue.`;
+        setStage('backend_health', 'fail', msg, healthElapsed);
+        return {
+          ok: false,
+          httpStatus: healthRes.status || 502,
+          latencyMs: Math.round(performance.now() - startTime),
+          message: msg,
+          diagnostics: makeDiagnostics('application', 'html_instead_of_api'),
+        };
+      }
+
+      if (!healthRes.ok) {
+        const msg = `App backend relay health check failed (HTTP ${healthRes.status}). Start the Express server and retry — this is NOT an API key issue.`;
+        setStage('backend_health', 'fail', msg, healthElapsed);
+        return {
+          ok: false,
+          httpStatus: healthRes.status,
+          latencyMs: Math.round(performance.now() - startTime),
+          message: msg,
+          diagnostics: makeDiagnostics(
+            'application',
+            healthRes.status === 404 ? 'relay_not_found' : 'backend_unavailable'
+          ),
+        };
+      }
+
+      let healthJson: any;
+      try {
+        healthJson = healthText ? JSON.parse(healthText) : null;
+      } catch {
+        healthJson = null;
+      }
+
+      if (!healthJson || healthJson.ok !== true) {
+        const msg =
+          'App backend /api/health returned malformed JSON instead of a healthy relay status.';
+        setStage('backend_health', 'fail', msg, healthElapsed);
+        return {
+          ok: false,
+          httpStatus: 502,
+          latencyMs: Math.round(performance.now() - startTime),
+          message: msg,
+          diagnostics: makeDiagnostics('application', 'backend_unavailable'),
+        };
+      }
+
+      setStage(
+        'backend_health',
+        'pass',
+        `Express /api/ai-relay ready (${healthElapsed} ms)`,
+        healthElapsed
+      );
+    } catch (healthErr) {
+      const msg = `Could not reach app backend (/api/health): ${
+        healthErr instanceof Error ? healthErr.message : String(healthErr)
+      }. Verify the Express server is running — this is NOT an API key issue.`;
+      setStage('backend_health', 'fail', msg);
+      return {
+        ok: false,
+        httpStatus: 503,
+        latencyMs: Math.round(performance.now() - startTime),
+        message: msg,
+        diagnostics: makeDiagnostics('application', 'backend_unavailable'),
+      };
+    }
+  } else {
+    setStage(
+      'backend_health',
+      'skipped',
+      transportInfo.kind === 'remote_https'
+        ? 'Skipped by caller'
+        : 'Browser-direct local transport (relay not required)'
+    );
+  }
+
+  // Stage C–E: Connectivity, Auth & Optional /models Discovery
+  const discoveryStart = performance.now();
+  const discovery = await fetchProviderModelsList({
+    provider: params.provider,
+    apiFormat: params.apiFormat,
+    endpointUrl: params.endpointUrl,
+    rawApiKey: params.rawApiKey,
+    connectionId: params.connectionId,
+    userId: params.userId,
+    customHeadersJson: params.customHeadersJson,
+    modelsEndpointOverride: params.modelsEndpointOverride,
+    customFetchImpl: params.customFetchImpl,
+  });
+  const discoveryMs = Math.round(performance.now() - discoveryStart);
+
+  if (discovery.ok) {
+    setStage(
+      'connectivity',
+      'pass',
+      `Connected to ${transportInfo.hostname}`,
+      discoveryMs
+    );
+    setStage('auth', 'pass', 'Credentials accepted by /models endpoint');
+    setStage(
+      'model_discovery',
+      'pass',
+      `Discovered ${discovery.models.length} model${discovery.models.length === 1 ? '' : 's'}`,
+      discoveryMs
+    );
+  } else if (discovery.statusKind === 'unsupported_endpoint') {
+    setStage(
+      'connectivity',
+      'pass',
+      `Connected to ${transportInfo.hostname}`,
+      discoveryMs
+    );
+    setStage('auth', 'skipped', 'Will verify during test generation');
+    setStage(
+      'model_discovery',
+      'warn',
+      `Provider does not expose /models (HTTP ${discovery.httpStatus}); continuing with manual Model ID`,
+      discoveryMs
+    );
+  } else if (discovery.statusKind === 'auth_failed') {
+    setStage(
+      'connectivity',
+      'pass',
+      `Reached ${transportInfo.hostname}`,
+      discoveryMs
+    );
+    setStage('auth', 'fail', discovery.message, discoveryMs);
+    setStage('model_discovery', 'skipped', 'Stopped after authentication failure');
+    return {
+      ok: false,
+      httpStatus: discovery.httpStatus || 401,
+      latencyMs: Math.round(performance.now() - startTime),
+      message: scrub(discovery.message),
+      diagnostics: makeDiagnostics('authentication', 'auth_invalid_key'),
+    };
+  } else if (discovery.statusKind === 'relay_error') {
+    setStage('backend_health', 'fail', discovery.message, discoveryMs);
+    return {
+      ok: false,
+      httpStatus: discovery.httpStatus || 502,
+      latencyMs: Math.round(performance.now() - startTime),
+      message: scrub(discovery.message),
+      diagnostics: makeDiagnostics('application', 'backend_unavailable'),
+    };
+  } else {
+    // Non-fatal if /models returned a weird 400/500 on a custom gateway; we still test generation if modelId exists,
+    // UNLESS it was a pure network error (httpStatus === 0)
+    if (discovery.httpStatus === 0) {
+      setStage('connectivity', 'fail', discovery.message, discoveryMs);
+      return {
+        ok: false,
+        httpStatus: 0,
+        latencyMs: Math.round(performance.now() - startTime),
+        message: scrub(discovery.message),
+        diagnostics: makeDiagnostics('transport', 'cors_network'),
+      };
+    }
+    setStage(
+      'model_discovery',
+      'warn',
+      `Model listing skipped (HTTP ${discovery.httpStatus}): ${discovery.message}`,
+      discoveryMs
+    );
+  }
+
+  // If user hasn't entered a modelId yet and /models succeeded, return discovery result
+  if (!params.modelId.trim() && discovery.ok) {
+    const latencyMs = Math.round(performance.now() - startTime);
+    setStage(
+      'generation',
+      'skipped',
+      'Select a discovered model to run the live generation test'
+    );
+    setStage('response_validation', 'skipped', 'Awaiting Model ID');
+    return {
+      ok: true,
+      httpStatus: discovery.httpStatus,
+      latencyMs,
+      discoveredModelsCount: discovery.models.length,
+      discoveredModels: discovery.models,
+      message: `HTTP ${discovery.httpStatus} OK · ${discovery.models.length} models discovered (${latencyMs} ms)`,
+      diagnostics: makeDiagnostics(),
+    };
+  }
+
+  // Stage F & G: Real minimal generation request + response validation
+  const genStart = performance.now();
+  try {
     const probeMessage: ChatMessage = {
       id: 'probe-1',
       role: 'user',
@@ -1300,9 +2471,35 @@ export async function testModelConnection(params: {
     const res = await executeByokChatCompletion({
       ...params,
       messages: [probeMessage],
-      creativity: 1,
+      creativity: 0,
       replyLength: 32,
+      customFetchImpl: params.customFetchImpl,
     });
+
+    const genMs = Math.round(performance.now() - genStart);
+    setStage('connectivity', 'pass', `Connected to ${transportInfo.hostname}`);
+    setStage('auth', 'pass', 'Credentials verified by live generation');
+    setStage('generation', 'pass', `HTTP ${res.httpStatus || 200} (${genMs} ms)`, genMs);
+
+    if (!res.content || !res.content.trim()) {
+      const emptyMsg = 'Provider returned an empty response during generation test.';
+      setStage('response_validation', 'fail', emptyMsg);
+      return {
+        ok: false,
+        httpStatus: res.httpStatus || 502,
+        latencyMs: Math.round(performance.now() - startTime),
+        discoveredModelsCount: discovery.ok ? discovery.models.length : undefined,
+        discoveredModels: discovery.ok ? discovery.models : undefined,
+        message: emptyMsg,
+        diagnostics: makeDiagnostics('model', 'malformed_response'),
+      };
+    }
+
+    setStage(
+      'response_validation',
+      'pass',
+      `Received valid response ("${res.content.trim().slice(0, 48)}")`
+    );
 
     const latencyMs = Math.round(performance.now() - startTime);
     const countSuffix = discovery.ok
@@ -1316,18 +2513,171 @@ export async function testModelConnection(params: {
       discoveredModelsCount: discovery.ok ? discovery.models.length : undefined,
       discoveredModels: discovery.ok ? discovery.models : undefined,
       message: `HTTP ${res.httpStatus || 200} OK · Verified in ${latencyMs} ms${countSuffix}`,
+      diagnostics: makeDiagnostics(),
     };
   } catch (err) {
     const latencyMs = Math.round(performance.now() - startTime);
+    const genMs = Math.round(performance.now() - genStart);
+    const sanitized = sanitizeErrorMessage(err, [cleanKey]);
+    const status = sanitized.httpStatus || (err as any)?.httpStatus || 400;
+
+    if (sanitized.layer === 'authentication') {
+      setStage('connectivity', 'pass', `Reached ${transportInfo.hostname}`);
+      setStage('auth', 'fail', sanitized.sanitizedMessage, genMs);
+    } else if (sanitized.layer === 'application') {
+      setStage('backend_health', 'fail', sanitized.sanitizedMessage, genMs);
+    } else if (sanitized.layer === 'transport') {
+      setStage('connectivity', 'fail', sanitized.sanitizedMessage, genMs);
+    } else if (
+      sanitized.category === 'malformed_response' ||
+      sanitized.category === 'stream_interrupted'
+    ) {
+      setStage('connectivity', 'pass', `Reached ${transportInfo.hostname}`);
+      setStage('auth', 'pass', 'Credentials accepted');
+      setStage('generation', 'pass', `HTTP ${status} received`, genMs);
+      setStage('response_validation', 'fail', sanitized.sanitizedMessage);
+    } else {
+      setStage('connectivity', 'pass', `Reached ${transportInfo.hostname}`);
+      if (stages.find((s) => s.id === 'auth')?.status !== 'pass') {
+        setStage('auth', 'pass', 'Credentials accepted');
+      }
+      setStage('generation', 'fail', sanitized.sanitizedMessage, genMs);
+    }
+
     return {
       ok: false,
-      httpStatus: 400,
+      httpStatus: status,
       latencyMs,
-      message:
-        err instanceof Error
-          ? err.message
-          : 'Connection test failed to reach endpoint.',
+      discoveredModelsCount: discovery.ok ? discovery.models.length : undefined,
+      discoveredModels: discovery.ok ? discovery.models : undefined,
+      message: sanitized.sanitizedMessage,
+      diagnostics: makeDiagnostics(sanitized.layer, sanitized.category),
     };
+  }
+}
+
+export interface ServerVaultVirtualConnection {
+  connectionId: string;
+  userId: string;
+  provider: string;
+  label: string;
+  defaultModel: string;
+  endpointUrl: string;
+  maskedHint: string;
+  status: 'active' | 'invalid' | 'revoked';
+  lastValidatedAt: number | null;
+  lastErrorCode: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const CLIENT_PRINCIPAL_STORAGE_KEY = 'pebble_client_principal_uid_v1';
+
+/**
+ * Returns the authenticated Firebase UID when signed in, or a stable per-device
+ * local principal ID for Topology 3 Server Virtual Key isolation when signed out.
+ */
+export function getOrCreateClientPrincipalId(userUid?: string | null): string {
+  if (userUid && userUid.trim().length > 0) {
+    return userUid.trim();
+  }
+  if (typeof window === 'undefined') {
+    return 'local_principal_server';
+  }
+  try {
+    const existing = window.localStorage.getItem(CLIENT_PRINCIPAL_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,128}$/.test(existing)) {
+      return existing;
+    }
+    const randomPart =
+      typeof window.crypto?.randomUUID === 'function'
+        ? window.crypto.randomUUID().replace(/[^a-zA-Z0-9]/g, '')
+        : `${Date.now()}${Math.random().toString(36).slice(2, 12)}`;
+    const nextId = `dev_${randomPart}`.slice(0, 64);
+    window.localStorage.setItem(CLIENT_PRINCIPAL_STORAGE_KEY, nextId);
+    return nextId;
+  } catch {
+    return 'dev_fallback_principal_v1';
+  }
+}
+
+/**
+ * Topology 3 Write-Only Virtual Key Vault client helper:
+ * Sends the user's raw API key ONCE to `POST /api/v1/connections` where it is
+ * encrypted with a per-record AES-256-GCM DEK wrapped by the server KEK, and returns
+ * only the opaque `connectionId` and `maskedHint`.
+ */
+export async function createServerVaultConnection(params: {
+  userId?: string | null;
+  provider: ProviderType;
+  label: string;
+  apiKey: string;
+  defaultModel: string;
+  endpointUrl: string;
+  customHeadersJson?: string;
+  connectionId?: string;
+  customFetchImpl?: typeof fetch;
+}): Promise<ServerVaultVirtualConnection> {
+  const principalId = getOrCreateClientPrincipalId(params.userId);
+  const fetchFn = params.customFetchImpl || fetch;
+
+  const res = await fetchFn('/api/v1/connections', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-pebble-user-id': principalId,
+    },
+    body: JSON.stringify({
+      userId: principalId,
+      provider: params.provider,
+      label: params.label,
+      apiKey: params.apiKey,
+      defaultModel: params.defaultModel,
+      endpointUrl: params.endpointUrl,
+      ...(params.customHeadersJson
+        ? { customHeadersJson: params.customHeadersJson }
+        : {}),
+      ...(params.connectionId ? { connectionId: params.connectionId } : {}),
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.connection?.connectionId) {
+    throw new Error(
+      typeof data?.error === 'string'
+        ? data.error
+        : `Failed to store virtual key in server vault (HTTP ${res.status}).`
+    );
+  }
+  return data.connection as ServerVaultVirtualConnection;
+}
+
+/**
+ * Cryptographically shreds and deletes a Topology 3 Virtual Key connection on the server.
+ */
+export async function deleteServerVaultConnection(
+  connectionId: string,
+  userId?: string | null,
+  customFetchImpl?: typeof fetch
+): Promise<boolean> {
+  if (!connectionId) return false;
+  const principalId = getOrCreateClientPrincipalId(userId);
+  const fetchFn = customFetchImpl || fetch;
+  try {
+    const res = await fetchFn(
+      `/api/v1/connections/${encodeURIComponent(connectionId)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-pebble-user-id': principalId,
+        },
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    return Boolean(res.ok && data?.ok);
+  } catch {
+    return false;
   }
 }
 
@@ -1369,31 +2719,48 @@ function extractProviderErrorMessage(data: unknown): string | null {
 }
 
 function parseProviderResponse(
-  provider: ProviderType,
+  wireFormat: ResolvedApiFormat,
   data: unknown
 ): { text: string; totalTokens?: number } {
+  if (typeof data === 'string') {
+    const trimmed = data.trim();
+    if (trimmed) return { text: trimmed };
+    throw new Error('Provider returned an empty string response.');
+  }
+
   if (!data || typeof data !== 'object') {
-    return { text: String(data || 'Empty response from model.') };
+    throw new Error(
+      'Provider returned an empty or malformed response payload.'
+    );
   }
 
   const obj = data as Record<string, any>;
 
-  if (provider === 'gemini') {
+  if (wireFormat === 'gemini') {
     const candidateText =
       obj.candidates?.[0]?.content?.parts
-        ?.map((p: any) => p.text || '')
+        ?.map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
         .join('') || '';
     const totalTokens = obj.usageMetadata?.totalTokenCount;
+    if (!candidateText.trim()) {
+      const blockReason =
+        obj.promptFeedback?.blockReason || obj.candidates?.[0]?.finishReason;
+      throw new Error(
+        blockReason
+          ? `Gemini returned no text content (reason: ${blockReason}).`
+          : 'Gemini endpoint returned an empty response with no text candidates.'
+      );
+    }
     return {
-      text: candidateText || 'No text content returned by Gemini endpoint.',
+      text: candidateText,
       totalTokens: typeof totalTokens === 'number' ? totalTokens : undefined,
     };
   }
 
-  if (provider === 'anthropic') {
+  if (wireFormat === 'anthropic') {
     const contentBlocks = Array.isArray(obj.content)
       ? obj.content
-          .filter((b: any) => b.type === 'text')
+          .filter((b: any) => b?.type === 'text' && typeof b.text === 'string')
           .map((b: any) => b.text)
           .join('\n')
       : '';
@@ -1401,25 +2768,61 @@ function parseProviderResponse(
     const outputTokens = obj.usage?.output_tokens || 0;
     const totalTokens =
       inputTokens + outputTokens > 0 ? inputTokens + outputTokens : undefined;
+    if (!contentBlocks.trim()) {
+      throw new Error(
+        'Anthropic endpoint returned an empty response with no text content blocks.'
+      );
+    }
     return {
-      text: contentBlocks || 'No text content returned by Anthropic endpoint.',
+      text: contentBlocks,
       totalTokens,
     };
   }
 
-  const choiceText =
-    obj.choices?.[0]?.message?.content ??
-    obj.choices?.[0]?.text ??
-    obj.response ??
-    obj.output ??
-    '';
+  // OpenAI-compatible (and Ollama / Responses API / generic chat JSON)
+  const rawMessageContent = obj.choices?.[0]?.message?.content;
+  let choiceText = '';
+  if (typeof rawMessageContent === 'string') {
+    choiceText = rawMessageContent;
+  } else if (Array.isArray(rawMessageContent)) {
+    choiceText = rawMessageContent
+      .map((part: any) =>
+        typeof part === 'string'
+          ? part
+          : typeof part?.text === 'string'
+          ? part.text
+          : ''
+      )
+      .join('');
+  } else if (typeof obj.choices?.[0]?.text === 'string') {
+    choiceText = obj.choices[0].text;
+  } else if (typeof obj.output_text === 'string') {
+    choiceText = obj.output_text;
+  } else if (typeof obj.message?.content === 'string') {
+    choiceText = obj.message.content;
+  } else if (typeof obj.response === 'string') {
+    choiceText = obj.response;
+  } else if (typeof obj.output === 'string') {
+    choiceText = obj.output;
+  } else if (Array.isArray(obj.output)) {
+    choiceText = obj.output
+      .flatMap((item: any) =>
+        Array.isArray(item?.content) ? item.content : []
+      )
+      .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('');
+  }
+
   const totalTokens = obj.usage?.total_tokens;
 
+  if (!choiceText || !choiceText.trim()) {
+    throw new Error(
+      'Provider returned an empty or unrecognized response structure. Check the selected API format and Model ID.'
+    );
+  }
+
   return {
-    text:
-      typeof choiceText === 'string' && choiceText.length > 0
-        ? choiceText
-        : JSON.stringify(obj, null, 2),
+    text: choiceText,
     totalTokens: typeof totalTokens === 'number' ? totalTokens : undefined,
   };
 }

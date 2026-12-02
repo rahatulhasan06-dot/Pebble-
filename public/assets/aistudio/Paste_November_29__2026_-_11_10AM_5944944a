@@ -1,0 +1,998 @@
+Pebble — Universal BYOK API Infrastructure Audit, Repair & Stabilization
+
+Objective
+
+Perform a comprehensive technical repair of Pebble's entire Universal API / Bring Your Own Key (BYOK) infrastructure.
+
+This is NOT a Gemini-specific repair.
+
+Pebble is designed as a universal AI workspace where users connect their own API keys, select their preferred providers, configure custom endpoints, save multiple models, and use those models throughout the application.
+
+The application must support different AI providers, different API protocols, custom API gateways, and local LLM endpoints without requiring users to modify application code.
+
+The objective is to make every supported model connection genuinely functional, from API-key configuration and model discovery through request execution, streaming, response parsing, and error handling.
+
+Preserve the existing application architecture wherever practical. Repair the existing implementation instead of rebuilding the application.
+
+---
+
+PART 1 — CONFIRMED DEFECTS AND REQUIRED FIXES
+
+1. Backend server and API relay routing
+
+Severity: Critical
+
+Current problem
+
+The project has two different server execution paths:
+
+- "npm run dev" executes "tsx server.ts", which starts Express and Vite together.
+- "npm run start" executes "tsx server.ts".
+- "npm run preview" executes "vite preview", which does not start the Express server.
+
+The actual API endpoints, including "/api/ai-relay" and "/api/health", exist inside "server.ts".
+
+This creates a critical deployment risk: running the Vite-only preview server bypasses the backend responsible for processing API requests.
+
+This is consistent with the application's reported error:
+
+"Server API relay returned an HTML page (HTTP 200)."
+
+Required fixes
+
+1. Make the Express server the authoritative application server in both development and production.
+2. Correct the preview and production startup scripts so they cannot silently bypass Express.
+3. Ensure the Express server starts before accepting application traffic.
+4. Ensure production builds serve the compiled "dist" directory through the existing Express server.
+5. Ensure all "/api/*" routes are registered before frontend fallback routing.
+6. Keep "/api/ai-relay" available in both development and production.
+7. Never allow an API POST request to silently fall through to "index.html".
+8. Return structured JSON errors for missing API routes.
+9. Add server startup diagnostics identifying the active environment, server port, and API readiness.
+10. Verify that the application preview and deployed production application use the same backend routing architecture.
+
+Required verification
+
+Visit:
+
+"/api/health"
+
+It must return structured JSON from Express.
+
+Test:
+
+- "/api/health"
+- "/api/ai-relay"
+- "/api/workspace-gateway"
+- An invalid "/api/nonexistent" route.
+
+No API request should return the application HTML document.
+
+---
+
+2. Universal API relay reliability
+
+Severity: Critical
+
+Current problem
+
+The project already has a universal server-side relay:
+
+"POST /api/ai-relay"
+
+It is responsible for forwarding remote HTTPS requests to external API providers.
+
+The browser currently routes remote provider requests through this endpoint.
+
+However, requests are sometimes receiving HTML pages instead of valid JSON or streaming responses.
+
+This prevents every remote provider from functioning.
+
+Required fixes
+
+Repair the existing relay rather than creating competing proxy implementations.
+
+The relay must:
+
+- Accept arbitrary valid public HTTPS API endpoints.
+- Support GET, POST and other explicitly permitted HTTP methods.
+- Forward the original provider authentication headers.
+- Forward custom HTTP headers.
+- Forward JSON request payloads without corrupting them.
+- Preserve provider response status codes.
+- Preserve relevant response headers.
+- Support JSON responses.
+- Support Server-Sent Events (SSE).
+- Support streaming responses without buffering the entire response.
+- Support request cancellation.
+- Support reasonable connection and idle timeouts.
+- Handle large multimodal request payloads within configured limits.
+- Release concurrency slots correctly on success, failure, timeout and cancellation.
+
+Critical response-handling requirements
+
+The relay must distinguish between:
+
+1. An HTML response from the application host.
+2. An HTML response from the upstream API.
+3. An authentication failure from the provider.
+4. A rate-limit response.
+5. An invalid endpoint.
+6. A DNS/network failure.
+7. An upstream server error.
+8. A malformed JSON response.
+9. A valid streaming response.
+
+Never classify every HTML response as a bad API key.
+
+Never report a successful connection merely because an HTTP response has status 200.
+
+---
+
+3. Universal provider and API-format abstraction
+
+Severity: High
+
+Current problem
+
+The existing architecture supports three primary API formats:
+
+- OpenAI-compatible.
+- Gemini Native.
+- Anthropic Native.
+
+The "ProviderType" and "PROVIDER_PRESETS" structures currently contain five provider categories:
+
+- Gemini.
+- OpenAI.
+- Anthropic.
+- OpenRouter.
+- Custom.
+
+This is a useful foundation, but Pebble's universal provider architecture must not become dependent on a fixed list of vendors.
+
+Required fixes
+
+Develop a maintainable provider configuration and protocol abstraction.
+
+Keep the three existing protocol adapters, but make their configuration extensible.
+
+Support the following provider ecosystem:
+
+Major providers
+
+- OpenAI
+- Google Gemini
+- Anthropic Claude
+- OpenRouter
+- DeepSeek
+- Groq
+- Mistral
+- xAI
+- Together AI
+- Fireworks AI
+- Cerebras
+- Cohere
+- Perplexity
+
+Local inference
+
+- Ollama
+- LM Studio
+- vLLM
+- Local OpenAI-compatible servers
+- Other user-configured local endpoints
+
+Custom infrastructure
+
+- OpenAI-compatible third-party gateways.
+- Reverse proxies.
+- Self-hosted inference endpoints.
+- Custom HTTPS API servers.
+- User-configured API gateways.
+
+Do not build a separate request engine for every provider.
+
+Instead:
+
+1. Identify the provider's wire protocol.
+2. Resolve the endpoint.
+3. Apply the correct authentication scheme.
+4. Construct the correct request payload.
+5. Execute through the appropriate transport.
+6. Parse its response using the matching response adapter.
+
+Provider presets should supply convenient defaults, not impose limitations on which APIs users can connect.
+
+---
+
+4. Automatic API protocol detection
+
+Severity: High
+
+Current problem
+
+"src/lib/universal-provider.ts" currently determines the API format using URL patterns.
+
+For example, the current logic identifies an endpoint ending in "/messages" as Anthropic-compatible.
+
+This can incorrectly classify custom API endpoints that happen to use the same path.
+
+Required fixes
+
+Improve "detectApiFormat()".
+
+Detection priority should be:
+
+1. Explicit user-selected API format.
+2. Recognized official provider hostname.
+3. Recognized provider-specific endpoint patterns.
+4. Configured provider preset.
+5. Safe fallback with an explicit manual override.
+
+Do not assume an unknown endpoint is Anthropic simply because its URL contains "/messages".
+
+Support:
+
+- Auto detection.
+- OpenAI-compatible format.
+- Gemini Native.
+- Anthropic Native.
+
+Show the detected protocol in the API configuration interface.
+
+Allow users to override detection at any time.
+
+Changing an endpoint must not silently overwrite the user's manual protocol selection.
+
+---
+
+5. Authentication and custom API headers
+
+Severity: High
+
+Current problem
+
+The project already supports:
+
+- Bearer authentication.
+- Gemini API-key authentication.
+- Anthropic API-key authentication.
+- Custom HTTP headers.
+
+However, the complete authentication flow needs to be validated across every transport and provider.
+
+Required fixes
+
+Support the following authentication methods where the target API requires them:
+
+- "Authorization: Bearer"
+- "x-api-key"
+- "x-goog-api-key"
+- Custom authentication headers.
+- Provider-specific version headers.
+- Custom organization or project headers.
+- APIs using no authentication.
+
+Ensure custom headers survive the following process:
+
+API configuration → secret storage → decryption → request construction → relay → upstream provider.
+
+Do not lose custom headers when editing, duplicating, unlocking or testing a saved model.
+
+Preserve the ability to use an API key and additional authentication headers together.
+
+Never place credentials in endpoint URL query strings.
+
+Never expose API keys in application logs, error messages, browser URLs or debugging interfaces.
+
+Keep the existing AES-256-GCM secret encryption and key-redaction architecture intact.
+
+---
+
+6. Endpoint and URL normalization
+
+Severity: High
+
+Current problem
+
+"normalizeChatEndpointUrl()" and "normalizeModelsEndpointUrl()" currently support three principal protocol families.
+
+However, arbitrary custom gateways can have different base URL and endpoint structures.
+
+Required fixes
+
+Improve endpoint normalization without breaking already-supported formats.
+
+Accept:
+
+- Domain-only URLs.
+- Base URLs.
+- URLs containing "/v1".
+- URLs containing provider-specific version paths.
+- Complete chat-completion endpoint URLs.
+- Complete messages endpoint URLs.
+- Custom endpoint paths.
+
+Ensure the application never accidentally duplicates endpoint segments.
+
+Examples of expected normalization:
+
+OpenAI-compatible:
+
+"https://example.com/v1"
+
+Anthropic Native:
+
+"https://example.com/v1/messages"
+
+Gemini Native:
+
+"https://example.com/v1beta/models"
+
+Preserve custom query parameters that are not credentials.
+
+Never append an endpoint path to a URL that already contains the complete endpoint.
+
+When the application cannot confidently determine the correct path, provide a manual configuration option instead of silently guessing.
+
+---
+
+7. Request payload compatibility
+
+Severity: High
+
+Current problem
+
+"buildProviderRequest()" currently constructs payloads for Gemini, Anthropic and OpenAI-compatible APIs.
+
+However, OpenAI-compatible does not guarantee identical feature or parameter support across all providers.
+
+Some APIs reject parameters that other implementations accept.
+
+Required fixes
+
+Audit request construction for:
+
+- Model ID.
+- Message history.
+- System instructions.
+- Maximum output tokens.
+- Temperature.
+- Top P.
+- Frequency penalty.
+- Presence penalty.
+- Seed.
+- Streaming.
+- Reasoning configuration.
+- Tool/function calling.
+- Multimodal attachments.
+- Provider-specific optional parameters.
+
+Implement a capability-aware payload construction system.
+
+Do not blindly forward unsupported parameters to providers.
+
+Preserve custom request-body parameters, but validate them and prevent accidental corruption of mandatory request fields.
+
+Ensure reserved fields such as model, messages and authentication data cannot be unintentionally overwritten by arbitrary configuration.
+
+Do not force identical generation parameters on all providers when their APIs have different requirements.
+
+---
+
+8. Model discovery
+
+Severity: High
+
+Current problem
+
+"fetchProviderModelsList()" uses "/models" endpoints to discover available model IDs.
+
+The current response extractor supports common structures such as:
+
+- "data[]"
+- "models[]"
+- Gemini's "models[]" response.
+
+Not every compatible provider exposes the same discovery endpoint or response structure.
+
+Required fixes
+
+Create an extensible model-discovery normalizer.
+
+Support provider-specific response structures and configurable discovery paths.
+
+Requirements:
+
+- Automatically detect available models when possible.
+- Preserve the exact model ID returned by the provider.
+- Avoid adding or removing model-name prefixes incorrectly.
+- Allow manual model IDs.
+- Support endpoints that do not expose model discovery.
+- Clearly distinguish unsupported discovery from failed authentication.
+- Never prevent users from saving a model simply because model discovery is unavailable.
+- Allow users to refresh their available model list.
+- Allow users to select a discovered model without manually retyping its identifier.
+
+Model discovery failure must not automatically mean chat completion is unavailable.
+
+---
+
+9. Chat request execution and streaming
+
+Severity: Critical
+
+Current problem
+
+"executeByokChatCompletion()" uses the universal relay for remote HTTPS providers and browser-direct requests for supported localhost endpoints.
+
+The application's primary requirement is reliable response generation across all workspaces.
+
+Required fixes
+
+Audit the entire request execution lifecycle.
+
+Ensure:
+
+1. The correct saved model is selected.
+2. The corresponding API credentials are retrieved.
+3. The correct protocol is resolved.
+4. The request payload is constructed.
+5. The endpoint is normalized.
+6. The request reaches the correct transport.
+7. The upstream provider receives the request.
+8. The response is correctly parsed.
+9. Streaming tokens are progressively displayed.
+10. The completed response is saved to the correct conversation.
+
+Support:
+
+- Streaming and non-streaming responses.
+- Cancellation and Stop functionality.
+- Partial-response preservation.
+- Retry after temporary server failures.
+- Correct HTTP status propagation.
+- Request timeouts.
+- Empty-response detection.
+- Malformed-response detection.
+
+Do not mark an empty response as a successful model response.
+
+Do not retry authentication failures or invalid model errors unnecessarily.
+
+Avoid duplicate message submissions when a request is retried.
+
+---
+
+10. SSE and response parsing
+
+Severity: High
+
+Current problem
+
+The existing implementation contains response and SSE parsers for the three main protocol families.
+
+However, third-party compatible APIs can produce variations in streaming event structure.
+
+Required fixes
+
+Create reliable format-specific response parsers.
+
+Preserve the existing parsers, but strengthen them against:
+
+- Incomplete chunks.
+- Multiple events arriving in one network packet.
+- Split JSON events.
+- Empty content deltas.
+- Reasoning-only events.
+- Usage events.
+- Completion events.
+- Provider error events.
+- Unexpected stream termination.
+- Non-SSE JSON responses.
+- Text/plain SSE responses.
+
+Support the appropriate response formats for OpenAI-compatible, Gemini Native and Anthropic Native endpoints.
+
+Extract where available:
+
+- Response text.
+- Reasoning content.
+- Token usage.
+- Completion status.
+- Grounding citations.
+- Tool execution information.
+
+Do not assume every provider exposes every field.
+
+Ensure streamed and non-streamed requests produce consistent user-facing results.
+
+---
+
+11. Local model connectivity
+
+Severity: High
+
+Current problem
+
+The current architecture recognizes localhost endpoints and sends requests directly from the browser.
+
+This is necessary for local inference, but local connections have different networking and browser restrictions than remote HTTPS APIs.
+
+Required fixes
+
+Maintain support for:
+
+- Ollama.
+- LM Studio.
+- vLLM.
+- Other local OpenAI-compatible inference servers.
+
+Improve local connection detection and diagnostics.
+
+Distinguish:
+
+- Same-device localhost.
+- IPv4 loopback.
+- IPv6 loopback.
+- User-configured LAN endpoints.
+
+Do not weaken the remote relay's SSRF protection to make local models work.
+
+Do not send private-network addresses through the public HTTPS relay.
+
+For browser-direct local connections, provide accurate CORS, origin and server-running diagnostics.
+
+Clearly explain when the local inference server must enable browser access or CORS.
+
+Do not claim a local endpoint is connected simply because the URL is valid.
+
+---
+
+12. Connection testing and diagnostics
+
+Severity: Critical
+
+Current problem
+
+"testModelConnection()" currently attempts model discovery and then performs an actual chat probe when a model ID is supplied.
+
+This is a good foundation, but the diagnostics need to identify exactly where a connection fails.
+
+Required fixes
+
+Create a reliable multi-stage connection test.
+
+Stage A — Configuration validation
+
+Check:
+
+- Endpoint URL.
+- Model ID.
+- API format.
+- Authentication configuration.
+- Custom headers.
+
+Stage B — Backend health
+
+Verify the Express backend and universal relay.
+
+Stage C — Provider connectivity
+
+Verify that the remote provider can be reached.
+
+Stage D — Authentication
+
+Identify invalid or missing credentials using the actual provider response.
+
+Stage E — Model validation
+
+Verify that the selected model exists and is accessible.
+
+Stage F — Generation test
+
+Perform a real minimal generation request.
+
+Stage G — Response validation
+
+Verify that a non-empty valid response was returned.
+
+Display useful diagnostic information:
+
+- Connection status.
+- Provider hostname.
+- Protocol.
+- Response HTTP status.
+- Connection latency.
+- Model discovery status.
+- Generation status.
+- Error category.
+- Safe error details.
+
+Never expose an API key in diagnostics.
+
+A successful HTTP 200 health check must not be confused with a successful AI generation test.
+
+---
+
+13. Error handling and misleading CORS messages
+
+Severity: High
+
+Current problem
+
+The existing error-handling system contains categories for authentication failures, rate limits, billing, missing models, CORS/network errors and upstream failures.
+
+However, the current application can still report misleading connection errors when the actual failure originates from the application's own backend routing.
+
+Required fixes
+
+Preserve the existing error-interceptor architecture and improve classification.
+
+Create distinct errors for:
+
+- Application backend unavailable.
+- Relay endpoint not found.
+- HTML returned instead of API data.
+- Authentication rejected.
+- Invalid API key.
+- Insufficient account balance.
+- Rate limit exceeded.
+- Model unavailable.
+- Unsupported protocol.
+- Invalid request payload.
+- CORS failure.
+- DNS failure.
+- Network timeout.
+- Upstream provider unavailable.
+- Malformed response.
+- Streaming interruption.
+
+For each error, identify whether the problem is:
+
+1. Application-side.
+2. Transport-side.
+3. Authentication-side.
+4. Provider-side.
+5. Model-side.
+
+Give the user an actionable explanation.
+
+Never automatically tell the user to replace an API key when the backend relay itself is failing.
+
+---
+
+14. Universal workspace integration
+
+Severity: Critical
+
+Every connected model must work throughout Pebble.
+
+Audit all 11 existing workspaces:
+
+1. Code & Chat.
+2. Image Generation.
+3. Video Generation.
+4. Documentation.
+5. Data Analyst.
+6. Tutor & Learning.
+7. Business Manager.
+8. Web Search & Deep Research.
+9. Voice Generation.
+10. Prompt Engineer.
+11. Multi Purpose Agent.
+
+Required fixes
+
+Ensure all workspaces use the same dependable saved-model and authentication infrastructure.
+
+A model connected in Model Settings must be usable wherever its capabilities are supported.
+
+Do not create separate API-key storage systems for individual workspaces.
+
+Do not hardcode Gemini or another provider into a workspace unless that functionality genuinely requires a provider-specific API.
+
+Respect each provider's supported modalities and capabilities.
+
+If a provider cannot perform a workspace's requested operation, explain the incompatibility instead of silently sending an unsupported request.
+
+For specialized image, video, audio and tool-generation operations, implement the relevant provider-specific adapter where necessary. Do not assume ordinary text chat compatibility automatically provides multimodal generation support.
+
+Important architectural distinction
+
+"/api/workspace-gateway" currently uses a fixed provider endpoint mapping, including a default OpenAI endpoint for "custom".
+
+It is not a replacement for the universal BYOK relay.
+
+Keep it restricted to its intended fixed-provider workflow or refactor it appropriately. Never send an arbitrary user-configured custom endpoint through a hardcoded provider mapping.
+
+All saved-model BYOK execution must resolve its own configured endpoint and use the universal transport.
+
+---
+
+15. Security and credential isolation
+
+Severity: Critical
+
+Preserve all existing security systems.
+
+Audit:
+
+- AES-256-GCM encrypted key storage.
+- Passphrase-protected vault.
+- In-memory secret unlocking.
+- Secret redaction.
+- Custom header validation.
+- SSRF protection.
+- Public DNS validation.
+- Request rate limiting.
+- Concurrency controls.
+- AI consent checks.
+- Local storage separation.
+- Request cancellation.
+
+Ensure user-supplied endpoints cannot access:
+
+- Cloud metadata addresses.
+- Internal services.
+- Private backend networks.
+- Loopback services through the remote relay.
+- Restricted IP ranges.
+
+Do not solve universal endpoint support by removing SSRF validation.
+
+Do not expose decrypted keys in cloud synchronization, logs or browser URLs.
+
+Maintain the current BYOK security model.
+
+---
+
+PART 2 — ADDITIONAL PROJECT DEFECTS
+
+16. Repair invalid application metadata
+
+File: "metadata.json"
+
+The uploaded file currently contains malformed JSON:
+
+"q"name": "Pebble: Warm Apricot BYOK AI Studio""
+
+Correct the invalid property declaration.
+
+Validate the entire file using a JSON parser.
+
+Review the declared application capabilities and preserve the Gemini server-side capability required by any existing Gemini-specific functionality.
+
+Do not introduce unsupported metadata capabilities.
+
+17. Correct project documentation
+
+File: "README.md"
+
+The current README instructs users to configure "GEMINI_API_KEY" before starting the application.
+
+This is inconsistent with Pebble's universal BYOK architecture.
+
+Update the documentation to explain:
+
+- Users configure their own model credentials inside Pebble.
+- Gemini is not a mandatory provider.
+- The Express backend is required for remote HTTPS API relay.
+- Local model connections have separate setup requirements.
+- How to launch the application using the correct server command.
+- How to build and run the production application.
+- How to test the API backend.
+
+Do not introduce mandatory provider-specific environment keys for normal BYOK connections.
+
+---
+
+PART 3 — REQUIRED ARCHITECTURAL IMPROVEMENTS
+
+18. Establish a single universal API execution pipeline
+
+Organize the infrastructure into clear responsibilities:
+
+Provider configuration layer
+
+Stores provider presets, authentication options, endpoint defaults and protocol information.
+
+Protocol adapter layer
+
+Builds provider-specific requests and interprets provider-specific responses.
+
+Endpoint normalization layer
+
+Resolves user-provided base URLs and complete endpoint URLs.
+
+Credential layer
+
+Retrieves decrypted secrets and configured custom headers.
+
+Transport layer
+
+Chooses:
+
+- Same-origin server relay for remote HTTPS endpoints.
+- Browser-direct transport for explicitly supported local endpoints.
+
+Response layer
+
+Normalizes JSON responses, SSE streams, usage data and provider errors.
+
+All workspaces and agents must consume the same shared execution pipeline.
+
+Avoid duplicated HTTP clients and provider-specific networking implementations scattered throughout the application.
+
+---
+
+PART 4 — TESTING AND ACCEPTANCE CRITERIA
+
+Do not mark the repair complete merely because the application builds.
+
+Create and run a proper test suite.
+
+A. Backend tests
+
+- Express starts correctly.
+- "/api/health" returns valid JSON.
+- "/api/ai-relay" is reachable.
+- Invalid "/api/*" routes return JSON 404.
+- Vite fallback cannot intercept API requests.
+- Both development and production startup paths expose the API routes.
+- Relay streaming works.
+- Relay cancellation works.
+- Relay timeout handling works.
+
+B. Provider adapter tests
+
+Test:
+
+- OpenAI-compatible authentication.
+- Gemini Native authentication.
+- Anthropic Native authentication.
+- OpenRouter authentication.
+- Custom authentication headers.
+- No-auth local endpoints.
+- Manual protocol selection.
+- Automatic protocol detection.
+- Endpoint normalization.
+- Request-body construction.
+- Custom model IDs.
+
+Use mocked provider responses where live credentials are unavailable.
+
+C. Transport tests
+
+- Remote HTTPS routes through Express.
+- Localhost routes through browser-direct transport.
+- HTML responses are detected.
+- Relay unavailable errors are correctly classified.
+- Server timeout errors are correctly classified.
+- API credentials never appear in error messages.
+
+D. Discovery tests
+
+- OpenAI-compatible model lists.
+- Gemini model lists.
+- Anthropic model lists where supported.
+- Custom model-list formats.
+- Missing model-list endpoint.
+- Invalid authentication.
+- Manual model ID fallback.
+
+E. Streaming tests
+
+- OpenAI-compatible SSE.
+- Gemini streaming.
+- Anthropic streaming.
+- Partial text preservation.
+- Reasoning extraction.
+- Stream cancellation.
+- Malformed SSE.
+- Unexpected stream termination.
+
+F. Regression tests
+
+Run the existing test suite.
+
+Add missing integration tests for actual Express routes and production startup. Existing browser-side mocked relay tests must not be treated as proof that the production backend is operational.
+
+Run:
+
+- TypeScript validation.
+- JSON validation.
+- Production build.
+- Full unit tests.
+- Backend integration tests.
+
+Do not claim a live provider connection is verified unless an actual provider request was successful.
+
+---
+
+PART 5 — IMPLEMENTATION RULES
+
+1. Inspect the existing source files before editing.
+2. Make actual code changes, not just recommendations.
+3. Fix the shared infrastructure rather than adding isolated provider-specific workarounds.
+4. Preserve existing functionality.
+5. Preserve the existing Pebble UI, layouts, components, colors, typography, animations and responsive behavior.
+6. Do not redesign Model Settings unless a functional configuration improvement is necessary.
+7. Do not remove security safeguards.
+8. Do not replace existing working components without a technical reason.
+9. Do not hardcode API keys or provider-specific credentials.
+10. Do not introduce unnecessary dependencies.
+11. Keep code strongly typed and modular.
+12. Preserve existing model profiles and local conversation history.
+13. Maintain backward compatibility with existing saved model configurations.
+14. Do not silently migrate or delete user data.
+15. Fix root causes rather than suppressing error messages.
+
+If a component requires restructuring, preserve its existing public interfaces where possible.
+
+Prioritize infrastructure reliability over adding new features.
+
+---
+
+PART 6 — FINAL DELIVERABLES
+
+After implementation, provide:
+
+1. Defect report
+
+A complete list of discovered defects, categorized by severity.
+
+2. Changes made
+
+List every modified file and explain what was changed.
+
+3. Verified functionality
+
+Separate genuinely tested functionality from functionality only verified through static inspection or mocks.
+
+4. Remaining limitations
+
+Identify provider-specific limitations, missing credentials, deployment dependencies and unsupported API features.
+
+5. Regression report
+
+Show the TypeScript, build, unit-test and integration-test results.
+
+6. Provider compatibility report
+
+For each provider category, state whether it is:
+
+- Verified with a live API request.
+- Verified with mocked tests.
+- Implemented but not live-tested.
+- Not yet supported.
+
+7. Final project
+
+Deliver the complete corrected project without removing existing application features.
+
+---
+
+DEFINITION OF DONE
+
+Pebble is considered repaired only when:
+
+- The Express backend is reliably running in development and production.
+- The universal API relay is accessible.
+- No API request accidentally returns the frontend HTML.
+- A user can configure and save models from different providers.
+- API authentication and custom headers work correctly.
+- Automatic and manual protocol selection work.
+- Custom HTTPS endpoints work where they implement a supported protocol.
+- Model discovery works where the provider supports it.
+- Manual model entry remains available.
+- Real chat responses are returned.
+- Streaming works.
+- Local model connections work within their browser/network constraints.
+- All compatible workspaces can access connected models.
+- Provider-specific unsupported features are handled gracefully.
+- Existing security systems remain intact.
+- No existing saved profiles or chat histories are lost.
+
+The ultimate goal is a genuinely universal BYOK AI platform. A provider should not need to be hardcoded into Pebble for a user to connect it. The user should be able to supply their endpoint, authentication configuration, protocol and model ID, and have Pebble reliably execute requests through the shared infrastructure.

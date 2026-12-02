@@ -19,6 +19,9 @@ import {
   validateByokProxyTarget,
   validateByokProxyMethod,
   sanitizeProxyForwardHeaders,
+  validateUniversalHttpsTarget,
+  verifyPublicHostDns,
+  sanitizeUniversalForwardHeaders,
   validateOAuthOrigin,
   OAuthStateStore,
   escapeHtml,
@@ -26,7 +29,12 @@ import {
   injectNonceIntoHtml,
 } from './src/lib/server/byok-proxy-guard';
 import { compileVirtualWorkspaceFiles } from './src/lib/server/code-sandbox-compiler';
+import {
+  serverVirtualKeyVault,
+  VirtualKeyConnectionPublic,
+} from './src/lib/server/virtual-key-vault';
 import { buildProviderRequest } from './src/lib/api-adapters';
+import { detectApiFormat } from './src/lib/universal-provider';
 import { ProviderType, ChatMessage } from './src/lib/types';
 
 dotenv.config();
@@ -34,12 +42,33 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const githubOAuthStates = new OAuthStateStore();
+void serverVirtualKeyVault.loadFromDiskIfPresent();
+
+export interface PebbleRelayRuntimeDeps {
+  fetchImpl?: typeof fetch;
+  verifyDnsImpl?: typeof verifyPublicHostDns;
+  relayHeaderTimeoutMs?: number;
+  relayIdleTimeoutMs?: number;
+}
+
+const activeRuntimeDeps: PebbleRelayRuntimeDeps = {};
+
+export function configureServerRuntimeDeps(deps: PebbleRelayRuntimeDeps): void {
+  Object.assign(activeRuntimeDeps, deps);
+}
+
+export function resetServerRuntimeDeps(): void {
+  delete activeRuntimeDeps.fetchImpl;
+  delete activeRuntimeDeps.verifyDnsImpl;
+  delete activeRuntimeDeps.relayHeaderTimeoutMs;
+  delete activeRuntimeDeps.relayIdleTimeoutMs;
+}
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
-// Parse JSON bodies with up to 8MB limit
-app.use(express.json({ limit: '8mb' }));
+// Parse JSON bodies with up to 16MB limit to accommodate multimodal base64 payloads
+app.use(express.json({ limit: '16mb' }));
 
 // Helper to convert Express req to a Web Headers compatible object for getClientIp
 function getReqHeaders(req: Request): { get: (name: string) => string | null } {
@@ -155,7 +184,26 @@ app.get('/api/health', (req: Request, res: Response) => {
     time: new Date().toISOString(),
     uptimeSec: Math.round(process.uptime()),
     environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+    port: PORT,
+    relayReady: true,
+    relayOperational: true,
+    relayPath: '/api/ai-relay',
+    routes: [
+      '/api/health',
+      '/api/ai-relay',
+      '/api/v1/providers',
+      '/api/v1/connections',
+      '/api/v1/connections/:id/validate',
+      '/api/v1/ai/chat',
+      '/api/workspace-gateway',
+      '/api/byok-proxy',
+      '/api/byok-media',
+      '/api/code-sandbox/compile',
+      '/api/report-content',
+    ],
     features: {
+      universalAiRelay: true,
+      topology3VirtualKeyVault: true,
       byokProxy: true,
       workspaceGateway: true,
       codeSandboxCompiler: true,
@@ -398,11 +446,20 @@ app.post('/api/workspace-gateway', async (req: Request, res: Response) => {
 
     const abortController = new AbortController();
     const timeoutId = setTimeout(() => abortController.abort(), 90_000);
-    const onClientClose = () => {
-      abortController.abort();
-      if (slot) slot.release();
+    let slotReleased = false;
+    const releaseSlotOnce = () => {
+      if (!slotReleased && slot) {
+        slotReleased = true;
+        slot.release();
+      }
     };
-    req.on('close', onClientClose);
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+        releaseSlotOnce();
+      }
+    };
+    res.on('close', onClientClose);
 
     const upstreamHeaders: Record<string, string> = {
       ...built.headers,
@@ -431,31 +488,39 @@ app.post('/api/workspace-gateway', async (req: Request, res: Response) => {
         'X-Accel-Buffering': 'no',
         ...rateCheck.headers,
       });
+      res.flushHeaders?.();
 
       const reader = upstreamRes.body.getReader();
-
-      req.on('close', () => {
-        reader.cancel().catch(() => {});
-        if (slot) slot.release();
-      });
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          if (slot) slot.release();
-          res.end();
-          break;
+      const onStreamClose = () => {
+        if (!res.writableEnded) {
+          reader.cancel().catch(() => {});
+          releaseSlotOnce();
         }
-        if (value) {
-          res.write(value);
+      };
+      res.on('close', onStreamClose);
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            res.end();
+            break;
+          }
+          if (value) {
+            res.write(value);
+          }
         }
+      } finally {
+        res.off('close', onClientClose);
+        res.off('close', onStreamClose);
+        releaseSlotOnce();
       }
       return;
     }
 
     const text = await upstreamRes.text();
-    req.off('close', onClientClose);
-    if (slot) slot.release();
+    res.off('close', onClientClose);
+    releaseSlotOnce();
     try {
       const parsed = text.trim() ? JSON.parse(text) : {};
       return res.status(upstreamRes.status).json(parsed);
@@ -572,10 +637,20 @@ app.post('/api/byok-proxy', async (req: Request, res: Response) => {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120_000);
-    req.on('close', () => {
-      controller.abort();
-      if (slot) slot.release();
-    });
+    let slotReleased = false;
+    const releaseSlotOnce = () => {
+      if (!slotReleased && slot) {
+        slotReleased = true;
+        slot.release();
+      }
+    };
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        controller.abort();
+        releaseSlotOnce();
+      }
+    };
+    res.on('close', onClientClose);
 
     if (targetCheck.hostname === 'generativelanguage.googleapis.com') {
       sanitizedHeaders['User-Agent'] = 'aistudio-build';
@@ -617,8 +692,7 @@ app.post('/api/byok-proxy', async (req: Request, res: Response) => {
     const upstreamContentType = upstreamRes.headers.get('content-type') || '';
 
     if (
-      (body.stream === true || upstreamContentType.includes('text/event-stream')) &&
-      upstreamContentType.includes('text/event-stream') &&
+      upstreamContentType.toLowerCase().includes('text/event-stream') &&
       upstreamRes.body
     ) {
       res.writeHead(upstreamRes.status, {
@@ -628,28 +702,38 @@ app.post('/api/byok-proxy', async (req: Request, res: Response) => {
         'X-Accel-Buffering': 'no',
         ...rateCheck.headers,
       });
+      res.flushHeaders?.();
 
       const reader = upstreamRes.body.getReader();
-      req.on('close', () => {
-        reader.cancel().catch(() => {});
-        if (slot) slot.release();
-      });
+      const onStreamClose = () => {
+        if (!res.writableEnded) {
+          reader.cancel().catch(() => {});
+          releaseSlotOnce();
+        }
+      };
+      res.on('close', onStreamClose);
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          if (slot) slot.release();
-          res.end();
-          break;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            res.end();
+            break;
+          }
+          if (value) {
+            res.write(value);
+          }
         }
-        if (value) {
-          res.write(value);
-        }
+      } finally {
+        res.off('close', onClientClose);
+        res.off('close', onStreamClose);
+        releaseSlotOnce();
       }
       return;
     }
 
     const rawText = await upstreamRes.text();
+    res.off('close', onClientClose);
     let parsedData: unknown = rawText;
     try {
       parsedData = rawText ? JSON.parse(rawText) : {};
@@ -657,7 +741,7 @@ app.post('/api/byok-proxy', async (req: Request, res: Response) => {
       parsedData = { raw: rawText };
     }
 
-    if (slot) slot.release();
+    releaseSlotOnce();
     return res.status(upstreamRes.ok ? 200 : upstreamRes.status).json({
       ok: upstreamRes.ok,
       status: upstreamRes.status,
@@ -673,6 +757,879 @@ app.post('/api/byok-proxy', async (req: Request, res: Response) => {
         ? 'Upstream provider request timed out or was cancelled.'
         : 'BYOK proxy failed to reach allowlisted upstream provider.',
       limiter: limiterMeta,
+    });
+  }
+});
+
+// 2b-ii. POST /api/ai-relay (Universal Public-HTTPS AI API Relay with DNS SSRF Guard & SSE Streaming)
+app.post('/api/ai-relay', async (req: Request, res: Response) => {
+  if (!verifySameOrigin(req)) {
+    return res.status(403).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error: 'Cross-origin requests to /api/ai-relay are forbidden.',
+    });
+  }
+
+  const body = req.body || {};
+  const isDryRun =
+    req.headers['x-pebble-dry-run'] === '1' ||
+    body.dryRunAudit === true ||
+    body.dryRun === true;
+
+  const headerObj = getReqHeaders(req);
+  const clientIp = getClientIp({ headers: headerObj } as any);
+  const rateCheck = checkRate('proxy', clientIp);
+  const limiterMeta = {
+    scope: 'proxy',
+    limit: rateCheck.limit,
+    remaining: rateCheck.remaining,
+  };
+
+  res.set({
+    'Cache-Control': 'no-store',
+    ...rateCheck.headers,
+  });
+
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
+      ok: false,
+      error: `Relay rate limit exceeded. Try again in ${rateCheck.retryAfterSec}s.`,
+      retryAfterSec: rateCheck.retryAfterSec,
+      limiter: limiterMeta,
+    });
+  }
+
+  const slot = isDryRun ? null : acquireSlot('proxy', clientIp);
+  if (slot && !slot.acquired) {
+    res.set(slot.headers);
+    return res.status(slot.status).json({
+      ok: false,
+      error:
+        slot.status === 503
+          ? 'Server busy, please retry'
+          : 'Too many concurrent AI requests from this IP.',
+      errorOrigin: 'relay_concurrency_limit',
+      retryAfterSec: slot.retryAfterSec,
+      limiter: limiterMeta,
+    });
+  }
+
+  let slotReleased = false;
+  const releaseSlotOnce = () => {
+    if (!slotReleased && slot) {
+      slotReleased = true;
+      slot.release();
+    }
+  };
+
+  try {
+    const targetCheck = validateUniversalHttpsTarget(body.targetUrl);
+    if (!targetCheck.allowed || !targetCheck.hostname) {
+      releaseSlotOnce();
+      return res.status(targetCheck.status).json({
+        ok: false,
+        error: targetCheck.reason || 'Target URL rejected.',
+        errorOrigin: 'invalid_endpoint',
+        limiter: limiterMeta,
+      });
+    }
+
+    const methodCheck = validateByokProxyMethod(body.method);
+    if (!methodCheck.valid) {
+      releaseSlotOnce();
+      return res.status(400).json({
+        ok: false,
+        error: methodCheck.reason || 'Invalid HTTP method.',
+        errorOrigin: 'invalid_method',
+        limiter: limiterMeta,
+      });
+    }
+
+    let rawHeadersInput: Record<string, string> =
+      body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers)
+        ? { ...(body.headers as Record<string, string>) }
+        : {};
+
+    // Topology 3: If connectionId is provided, unwrap the per-record DEK from the server-side vault
+    // strictly for the authenticated userId and inject the provider auth header in memory.
+    if (typeof body.connectionId === 'string' && body.connectionId.trim().length > 0) {
+      const callerUserId = String(
+        body.userId || req.headers['x-pebble-user-id'] || ''
+      ).trim();
+      if (!callerUserId) {
+        releaseSlotOnce();
+        return res.status(401).json({
+          ok: false,
+          error: 'Authentication required: userId is required to resolve a Topology 3 virtual key connectionId.',
+          errorOrigin: 'upstream_auth',
+          limiter: limiterMeta,
+        });
+      }
+
+      try {
+        const material = serverVirtualKeyVault.resolveDecryptedConnection(
+          body.connectionId.trim(),
+          callerUserId
+        );
+        const wireFmt = detectApiFormat(
+          String(body.targetUrl),
+          material.apiFormat,
+          material.provider
+        );
+        if (material.rawApiKey) {
+          if (wireFmt === 'gemini') {
+            rawHeadersInput['x-goog-api-key'] = material.rawApiKey;
+          } else if (wireFmt === 'anthropic') {
+            rawHeadersInput['x-api-key'] = material.rawApiKey;
+            if (!rawHeadersInput['anthropic-version']) {
+              rawHeadersInput['anthropic-version'] = '2023-06-01';
+            }
+          } else {
+            rawHeadersInput['Authorization'] = `Bearer ${material.rawApiKey}`;
+          }
+        }
+        if (material.customHeadersJson) {
+          try {
+            const parsedCustom = JSON.parse(material.customHeadersJson);
+            if (parsedCustom && typeof parsedCustom === 'object' && !Array.isArray(parsedCustom)) {
+              Object.assign(rawHeadersInput, parsedCustom);
+            }
+          } catch {
+            // ignore malformed custom headers
+          }
+        }
+      } catch (vaultErr: any) {
+        releaseSlotOnce();
+        const errStatus = typeof vaultErr?.statusCode === 'number' ? vaultErr.statusCode : 403;
+        return res.status(errStatus).json({
+          ok: false,
+          error:
+            vaultErr instanceof Error
+              ? vaultErr.message
+              : 'Failed to resolve virtual key connectionId from server vault.',
+          errorOrigin: 'upstream_auth',
+          limiter: limiterMeta,
+        });
+      }
+    }
+
+    const { headers: sanitizedHeaders, forwardedHeaderKeys } =
+      sanitizeUniversalForwardHeaders(rawHeadersInput);
+
+    if (isDryRun) {
+      releaseSlotOnce();
+      return res.status(200).json({
+        ok: true,
+        valid: true,
+        dryRunVerified: true,
+        allowedHost: targetCheck.hostname,
+        method: methodCheck.method,
+        forwardedHeaderKeys,
+        limiter: limiterMeta,
+      });
+    }
+
+    const dnsVerifier = activeRuntimeDeps.verifyDnsImpl || verifyPublicHostDns;
+    const dnsCheck = await dnsVerifier(targetCheck.hostname);
+    if (!dnsCheck.allowed) {
+      releaseSlotOnce();
+      const isDnsResolutionError =
+        (dnsCheck.reason || '').toLowerCase().includes('dns') ||
+        (dnsCheck.reason || '').toLowerCase().includes('resolve');
+      return res.status(isDnsResolutionError ? 502 : 403).json({
+        ok: false,
+        error: dnsCheck.reason || 'Target host failed public DNS verification.',
+        errorOrigin: isDnsResolutionError ? 'dns_error' : 'private_network_blocked',
+        limiter: limiterMeta,
+      });
+    }
+
+    const controller = new AbortController();
+    const headerTimeoutMs =
+      activeRuntimeDeps.relayHeaderTimeoutMs ??
+      (body.stream === true ? 60_000 : 90_000);
+    const idleTimeoutMs = activeRuntimeDeps.relayIdleTimeoutMs ?? 65_000;
+    const timeoutId = setTimeout(() => controller.abort(), headerTimeoutMs);
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        controller.abort();
+        releaseSlotOnce();
+      }
+    };
+    res.on('close', onClientClose);
+
+    if (targetCheck.hostname === 'generativelanguage.googleapis.com') {
+      sanitizedHeaders['User-Agent'] = 'aistudio-build';
+    }
+
+    const fetchInit: RequestInit = {
+      method: methodCheck.method,
+      headers: sanitizedHeaders,
+      redirect: 'error',
+      signal: controller.signal,
+    };
+
+    if (
+      methodCheck.method !== 'GET' &&
+      methodCheck.method !== 'HEAD' &&
+      body.payload !== undefined
+    ) {
+      fetchInit.body =
+        typeof body.payload === 'string'
+          ? body.payload
+          : JSON.stringify(body.payload);
+      if (
+        !Object.keys(sanitizedHeaders).some(
+          (k) => k.toLowerCase() === 'content-type'
+        )
+      ) {
+        (fetchInit.headers as Record<string, string>)['Content-Type'] =
+          'application/json';
+      }
+    }
+
+    const fetchFn = activeRuntimeDeps.fetchImpl || fetch;
+    let upstreamRes: globalThis.Response;
+    try {
+      upstreamRes = await fetchFn(String(body.targetUrl).trim(), fetchInit);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    // Preserve relevant diagnostic/rate-limit upstream headers without leaking cookies
+    const preservedUpstreamHeaders: Record<string, string> = {};
+    for (const hName of [
+      'retry-after',
+      'x-request-id',
+      'x-ratelimit-limit-requests',
+      'x-ratelimit-remaining-requests',
+      'x-ratelimit-reset-requests',
+    ]) {
+      const val = upstreamRes.headers.get(hName);
+      if (val) preservedUpstreamHeaders[hName] = val;
+    }
+
+    const upstreamContentType = upstreamRes.headers.get('content-type') || '';
+    const normalizedUpstreamCt = upstreamContentType.toLowerCase();
+    const shouldStreamSse =
+      upstreamRes.ok &&
+      Boolean(upstreamRes.body) &&
+      (normalizedUpstreamCt.includes('text/event-stream') ||
+        (body.stream === true &&
+          !normalizedUpstreamCt.includes('application/json') &&
+          !normalizedUpstreamCt.includes('text/html')));
+
+    if (shouldStreamSse && upstreamRes.body) {
+      res.writeHead(upstreamRes.status, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+        ...rateCheck.headers,
+        ...preservedUpstreamHeaders,
+      });
+      res.flushHeaders?.();
+
+      const reader = upstreamRes.body.getReader();
+      let idleTimer: ReturnType<typeof setTimeout> | null = null;
+      const resetIdleTimer = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          reader.cancel().catch(() => {});
+          controller.abort();
+        }, idleTimeoutMs);
+      };
+      const onStreamClose = () => {
+        if (!res.writableEnded) {
+          if (idleTimer) clearTimeout(idleTimer);
+          reader.cancel().catch(() => {});
+          releaseSlotOnce();
+        }
+      };
+      res.on('close', onStreamClose);
+      resetIdleTimer();
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            res.end();
+            break;
+          }
+          if (value) {
+            resetIdleTimer();
+            res.write(value);
+          }
+        }
+      } finally {
+        if (idleTimer) clearTimeout(idleTimer);
+        res.off('close', onClientClose);
+        res.off('close', onStreamClose);
+        releaseSlotOnce();
+      }
+      return;
+    }
+
+    const rawText = await upstreamRes.text();
+    res.off('close', onClientClose);
+    const trimmed = rawText.trim();
+    const isHtml =
+      normalizedUpstreamCt.includes('text/html') ||
+      /^<!doctype\s+html/i.test(trimmed) ||
+      /^<html[\s>]/i.test(trimmed);
+
+    if (isHtml) {
+      releaseSlotOnce();
+      const responseStatus = upstreamRes.status >= 400 ? upstreamRes.status : 502;
+      return res
+        .status(responseStatus)
+        .set(preservedUpstreamHeaders)
+        .json({
+          ok: false,
+          status: upstreamRes.status,
+          errorOrigin: 'upstream_html',
+          upstreamContentType,
+          error: `Upstream endpoint returned an HTML page (HTTP ${upstreamRes.status}). Check that your Base URL points to the API path (e.g. /v1).`,
+          data: {
+            error: `Upstream endpoint returned an HTML page (HTTP ${upstreamRes.status}). Check that your Base URL points to the API path (e.g. /v1).`,
+          },
+          limiter: limiterMeta,
+        });
+    }
+
+    let parsedData: unknown = {};
+    let malformedJson = false;
+    if (trimmed) {
+      try {
+        parsedData = JSON.parse(trimmed);
+      } catch {
+        malformedJson = normalizedUpstreamCt.includes('application/json');
+        parsedData = { raw: rawText };
+      }
+    }
+
+    const classifyUpstreamOrigin = (): string | undefined => {
+      if (upstreamRes.ok && !malformedJson) return undefined;
+      if (malformedJson) return 'malformed_json';
+      if (upstreamRes.status === 401 || upstreamRes.status === 403) return 'upstream_auth';
+      if (upstreamRes.status === 429) return 'upstream_rate_limit';
+      if (upstreamRes.status === 404) return 'upstream_not_found';
+      if (upstreamRes.status >= 500) return 'upstream_server';
+      return 'upstream_client_error';
+    };
+
+    const errorOrigin = classifyUpstreamOrigin();
+    const effectiveOk = upstreamRes.ok && !malformedJson;
+    releaseSlotOnce();
+    return res
+      .status(effectiveOk ? 200 : malformedJson ? 502 : upstreamRes.status)
+      .set(preservedUpstreamHeaders)
+      .json({
+        ok: effectiveOk,
+        status: upstreamRes.status,
+        upstreamContentType,
+        ...(errorOrigin ? { errorOrigin } : {}),
+        ...(malformedJson
+          ? { error: `Upstream API returned malformed JSON (HTTP ${upstreamRes.status}).` }
+          : {}),
+        data: parsedData,
+        limiter: limiterMeta,
+      });
+  } catch (err: unknown) {
+    releaseSlotOnce();
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return res.status(isAbort ? 504 : 502).json({
+      ok: false,
+      errorOrigin: isAbort ? 'timeout' : 'network_error',
+      error: isAbort
+        ? 'Upstream API request timed out or was cancelled.'
+        : 'Server relay could not reach the upstream API endpoint. Check the endpoint URL and try again.',
+      limiter: limiterMeta,
+    });
+  }
+});
+
+// 2b-iii. Topology 3 — Vault-Backed Virtual Key Gateway APIs (/api/v1/*)
+function resolveCallerUserId(req: Request): string {
+  const fromHeader = req.headers['x-pebble-user-id'];
+  const headerVal = Array.isArray(fromHeader) ? fromHeader[0] : fromHeader;
+  const fromQuery = typeof req.query.userId === 'string' ? req.query.userId : '';
+  const fromBody =
+    req.body && typeof req.body.userId === 'string' ? req.body.userId : '';
+  return String(headerVal || fromBody || fromQuery || '').trim();
+}
+
+app.get('/api/v1/providers', (req: Request, res: Response) => {
+  const headerObj = getReqHeaders(req);
+  const ip = getClientIp({ headers: headerObj } as any);
+  const rate = checkRate('proxy', ip);
+  res.set({ 'Cache-Control': 'no-store', ...rate.headers });
+  if (!rate.allowed) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Rate limit exceeded.',
+      retryAfterSec: rate.retryAfterSec,
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    topology: 'topology_3_vault_backed_virtual_key_gateway',
+    providers: [
+      {
+        id: 'gemini',
+        name: 'Google Gemini',
+        defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta/models',
+        authHeader: 'x-goog-api-key',
+      },
+      {
+        id: 'openai',
+        name: 'OpenAI',
+        defaultEndpoint: 'https://api.openai.com/v1/chat/completions',
+        authHeader: 'Authorization: Bearer',
+      },
+      {
+        id: 'anthropic',
+        name: 'Anthropic',
+        defaultEndpoint: 'https://api.anthropic.com/v1/messages',
+        authHeader: 'x-api-key',
+      },
+      {
+        id: 'openrouter',
+        name: 'OpenRouter',
+        defaultEndpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        authHeader: 'Authorization: Bearer',
+      },
+      {
+        id: 'custom',
+        name: 'OpenAI-Compatible Custom HTTPS',
+        defaultEndpoint: 'https://api.openai.com/v1/chat/completions',
+        authHeader: 'Authorization: Bearer',
+      },
+    ],
+  });
+});
+
+app.get('/api/v1/connections', (req: Request, res: Response) => {
+  if (!verifySameOrigin(req)) {
+    return res.status(403).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error: 'Cross-origin requests to /api/v1/connections are forbidden.',
+    });
+  }
+
+  const headerObj = getReqHeaders(req);
+  const ip = getClientIp({ headers: headerObj } as any);
+  const rate = checkRate('proxy', ip);
+  res.set({ 'Cache-Control': 'no-store', ...rate.headers });
+  if (!rate.allowed) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Rate limit exceeded.',
+      retryAfterSec: rate.retryAfterSec,
+    });
+  }
+
+  const userId = resolveCallerUserId(req);
+  if (!userId) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Sign in with your account (userId required) to list Topology 3 virtual key connections.',
+    });
+  }
+
+  const connections: VirtualKeyConnectionPublic[] =
+    serverVirtualKeyVault.listConnectionsForUser(userId);
+  return res.status(200).json({
+    ok: true,
+    connections,
+  });
+});
+
+app.post('/api/v1/connections', async (req: Request, res: Response) => {
+  if (!verifySameOrigin(req)) {
+    return res.status(403).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error: 'Cross-origin requests to /api/v1/connections are forbidden.',
+    });
+  }
+
+  const headerObj = getReqHeaders(req);
+  const ip = getClientIp({ headers: headerObj } as any);
+  const rate = checkRate('proxy', ip);
+  res.set({ 'Cache-Control': 'no-store', ...rate.headers });
+  if (!rate.allowed) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Rate limit exceeded.',
+      retryAfterSec: rate.retryAfterSec,
+    });
+  }
+
+  const userId = resolveCallerUserId(req);
+  if (!userId) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Sign in with your account (userId required) to create a Topology 3 virtual key connection.',
+    });
+  }
+
+  const body = req.body || {};
+  const rawApiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+  const customHeadersJson =
+    typeof body.customHeadersJson === 'string' ? body.customHeadersJson.trim() : undefined;
+  if (!rawApiKey && !customHeadersJson) {
+    return res.status(400).json({
+      ok: false,
+      error: 'An API key (or custom auth headers) is required to create a virtual key connection.',
+    });
+  }
+
+  const endpointUrl =
+    typeof body.endpointUrl === 'string' && body.endpointUrl.trim()
+      ? body.endpointUrl.trim()
+      : 'https://generativelanguage.googleapis.com/v1beta/models';
+
+  const targetCheck = validateUniversalHttpsTarget(endpointUrl);
+  if (!targetCheck.allowed) {
+    return res.status(targetCheck.status).json({
+      ok: false,
+      error:
+        targetCheck.reason ||
+        'Topology 3 Server Vault connections require a valid public HTTPS endpoint URL.',
+      errorOrigin: 'invalid_endpoint',
+    });
+  }
+
+  const provider: ProviderType = ALLOWED_PROVIDERS.has(body.provider)
+    ? body.provider
+    : 'gemini';
+  const defaultModel =
+    typeof body.defaultModel === 'string' && body.defaultModel.trim()
+      ? body.defaultModel.trim()
+      : 'gemini-2.5-flash';
+  const label =
+    typeof body.label === 'string' && body.label.trim()
+      ? body.label.trim()
+      : defaultModel;
+
+  try {
+    const created = await serverVirtualKeyVault.createOrReplaceConnection({
+      connectionId:
+        typeof body.connectionId === 'string' ? body.connectionId.trim() : undefined,
+      userId,
+      provider,
+      apiFormat: body.apiFormat,
+      label,
+      defaultModel,
+      endpointUrl,
+      rawApiKey,
+      customHeadersJson,
+      status: body.status === 'connected' ? 'connected' : 'untested',
+    });
+
+    return res.status(201).json({
+      ok: true,
+      connection: created,
+    });
+  } catch (err: any) {
+    const status = err?.message?.includes('Cross-tenant') ? 403 : 400;
+    return res.status(status).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to store virtual key connection.',
+    });
+  }
+});
+
+app.post('/api/v1/connections/:id/validate', async (req: Request, res: Response) => {
+  if (!verifySameOrigin(req)) {
+    return res.status(403).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error: 'Cross-origin requests are forbidden.',
+    });
+  }
+
+  const headerObj = getReqHeaders(req);
+  const ip = getClientIp({ headers: headerObj } as any);
+  const rate = checkRate('proxy', ip);
+  res.set({ 'Cache-Control': 'no-store', ...rate.headers });
+  if (!rate.allowed) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Rate limit exceeded.',
+      retryAfterSec: rate.retryAfterSec,
+    });
+  }
+
+  const userId = resolveCallerUserId(req);
+  if (!userId) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Authentication required (userId missing).',
+    });
+  }
+
+  const connectionId = String(req.params.id || '').trim();
+  try {
+    const material = serverVirtualKeyVault.resolveDecryptedConnection(
+      connectionId,
+      userId
+    );
+    const targetCheck = validateUniversalHttpsTarget(material.endpointUrl);
+    if (!targetCheck.allowed || !targetCheck.hostname) {
+      await serverVirtualKeyVault.updateValidationStatus(connectionId, userId, 'error');
+      return res.status(targetCheck.status).json({
+        ok: false,
+        error: targetCheck.reason || 'Endpoint URL failed SSRF validation.',
+      });
+    }
+
+    const isDryRun =
+      req.headers['x-pebble-dry-run'] === '1' || req.body?.dryRun === true;
+    if (isDryRun) {
+      const updated = await serverVirtualKeyVault.updateValidationStatus(
+        connectionId,
+        userId,
+        'connected'
+      );
+      return res.status(200).json({
+        ok: true,
+        valid: true,
+        connection: updated,
+      });
+    }
+
+    const built = buildProviderRequest({
+      provider: material.provider,
+      apiFormat: material.apiFormat,
+      modelId: material.defaultModel,
+      endpointUrl: material.endpointUrl,
+      rawApiKey: material.rawApiKey,
+      customHeadersJson: material.customHeadersJson,
+      messages: [
+        {
+          id: 'ping_1',
+          role: 'user',
+          content: 'Reply with OK.',
+          timestamp: Date.now(),
+          modelCustomName: material.defaultModel,
+        },
+      ],
+      creativity: 0,
+      replyLength: 16,
+      stream: false,
+    });
+
+    const fetchFn = activeRuntimeDeps.fetchImpl || fetch;
+    const upstreamRes = await fetchFn(built.targetUrl, {
+      method: 'POST',
+      headers: built.headers,
+      body: JSON.stringify(built.payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(25_000),
+    });
+
+    const nextStatus = upstreamRes.ok ? 'connected' : 'error';
+    const updated = await serverVirtualKeyVault.updateValidationStatus(
+      connectionId,
+      userId,
+      nextStatus
+    );
+    return res.status(upstreamRes.ok ? 200 : upstreamRes.status).json({
+      ok: upstreamRes.ok,
+      status: upstreamRes.status,
+      connection: updated,
+    });
+  } catch (err: any) {
+    const status = typeof err?.statusCode === 'number' ? err.statusCode : 502;
+    return res.status(status).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Connection validation failed.',
+    });
+  }
+});
+
+app.delete('/api/v1/connections/:id', async (req: Request, res: Response) => {
+  if (!verifySameOrigin(req)) {
+    return res.status(403).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error: 'Cross-origin requests are forbidden.',
+    });
+  }
+
+  const userId = resolveCallerUserId(req);
+  if (!userId) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Authentication required (userId missing).',
+    });
+  }
+
+  const connectionId = String(req.params.id || '').trim();
+  try {
+    const deleted = await serverVirtualKeyVault.revokeAndShredConnection(
+      connectionId,
+      userId
+    );
+    return res.status(200).json({
+      ok: true,
+      deleted,
+      connectionId,
+    });
+  } catch (err: any) {
+    const status = typeof err?.statusCode === 'number' ? err.statusCode : 403;
+    return res.status(status).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to revoke connection.',
+    });
+  }
+});
+
+app.post('/api/v1/ai/chat', async (req: Request, res: Response) => {
+  if (!verifySameOrigin(req)) {
+    return res.status(403).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error: 'Cross-origin requests to /api/v1/ai/chat are forbidden.',
+    });
+  }
+
+  const headerObj = getReqHeaders(req);
+  const clientIp = getClientIp({ headers: headerObj } as any);
+  const rateCheck = checkRate('proxy', clientIp);
+  res.set({ 'Cache-Control': 'no-store', ...rateCheck.headers });
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Rate limit exceeded.',
+      retryAfterSec: rateCheck.retryAfterSec,
+    });
+  }
+
+  const userId = resolveCallerUserId(req);
+  const body = req.body || {};
+  const connectionId =
+    typeof body.connectionId === 'string' ? body.connectionId.trim() : '';
+  if (!userId || !connectionId) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Both userId and connectionId are required for Topology 3 /api/v1/ai/chat.',
+      errorOrigin: 'upstream_auth',
+    });
+  }
+
+  try {
+    const material = serverVirtualKeyVault.resolveDecryptedConnection(
+      connectionId,
+      userId
+    );
+    const modelId =
+      typeof body.model === 'string' && body.model.trim()
+        ? body.model.trim()
+        : material.defaultModel;
+    const stream = body.stream !== false;
+    const messages: ChatMessage[] = Array.isArray(body.messages)
+      ? body.messages.map((m: any, idx: number) => ({
+          id: m.id || `m_${idx}`,
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: typeof m.content === 'string' ? m.content : '',
+          timestamp: Date.now(),
+          modelCustomName: modelId,
+        }))
+      : [];
+
+    const built = buildProviderRequest({
+      provider: material.provider,
+      apiFormat: material.apiFormat,
+      modelId,
+      endpointUrl: material.endpointUrl,
+      rawApiKey: material.rawApiKey,
+      customHeadersJson: material.customHeadersJson,
+      messages,
+      systemInstruction:
+        typeof body.systemInstruction === 'string'
+          ? body.systemInstruction
+          : undefined,
+      creativity: typeof body.temperature === 'number' ? body.temperature : 0.7,
+      replyLength: typeof body.maxTokens === 'number' ? body.maxTokens : 4096,
+      stream,
+    });
+
+    const targetCheck = validateUniversalHttpsTarget(built.targetUrl);
+    if (!targetCheck.allowed || !targetCheck.hostname) {
+      return res.status(targetCheck.status).json({
+        ok: false,
+        error: targetCheck.reason || 'Target URL rejected.',
+        errorOrigin: 'invalid_endpoint',
+      });
+    }
+
+    const dnsVerifier = activeRuntimeDeps.verifyDnsImpl || verifyPublicHostDns;
+    const dnsCheck = await dnsVerifier(targetCheck.hostname);
+    if (!dnsCheck.allowed) {
+      return res.status(403).json({
+        ok: false,
+        error: dnsCheck.reason || 'Target host failed DNS check.',
+        errorOrigin: 'private_network_blocked',
+      });
+    }
+
+    const { headers: sanitizedHeaders } = sanitizeUniversalForwardHeaders(
+      built.headers
+    );
+    if (targetCheck.hostname === 'generativelanguage.googleapis.com') {
+      sanitizedHeaders['User-Agent'] = 'aistudio-build';
+    }
+
+    const fetchFn = activeRuntimeDeps.fetchImpl || fetch;
+    const upstreamRes = await fetchFn(built.targetUrl, {
+      method: 'POST',
+      headers: sanitizedHeaders,
+      body: JSON.stringify(built.payload),
+      redirect: 'error',
+    });
+
+    const upstreamCt = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+    if (
+      upstreamRes.ok &&
+      upstreamRes.body &&
+      (upstreamCt.includes('text/event-stream') || stream)
+    ) {
+      res.writeHead(upstreamRes.status, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      const reader = upstreamRes.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          res.end();
+          break;
+        }
+        if (value) res.write(value);
+      }
+      return;
+    }
+
+    const text = await upstreamRes.text();
+    let data: unknown = text;
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { raw: text };
+    }
+    return res.status(upstreamRes.status).json({
+      ok: upstreamRes.ok,
+      status: upstreamRes.status,
+      data,
+    });
+  } catch (err: any) {
+    const status = typeof err?.statusCode === 'number' ? err.statusCode : 502;
+    return res.status(status).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Virtual key chat execution failed.',
+      errorOrigin: status === 403 || status === 401 ? 'upstream_auth' : 'network_error',
     });
   }
 });
@@ -916,29 +1873,44 @@ app.post('/api/byok-media', async (req: Request, res: Response) => {
     if (upstreamRes.body) {
       const reader = upstreamRes.body.getReader();
       let bytesRead = 0;
-
-      req.on('close', () => {
-        if (slot) slot.release();
-        reader.cancel().catch(() => {});
-      });
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          if (slot) slot.release();
-          res.end();
-          break;
+      let mediaSlotReleased = false;
+      const releaseMediaSlotOnce = () => {
+        if (!mediaSlotReleased && slot) {
+          mediaSlotReleased = true;
+          slot.release();
         }
-        if (value) {
-          bytesRead += value.byteLength;
-          if (bytesRead > MAX_MEDIA_PROXY_BYTES) {
-            if (slot) slot.release();
-            reader.cancel().catch(() => {});
-            res.destroy();
+      };
+
+      const onMediaClose = () => {
+        if (!res.writableEnded) {
+          releaseMediaSlotOnce();
+          reader.cancel().catch(() => {});
+        }
+      };
+      res.on('close', onMediaClose);
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            releaseMediaSlotOnce();
+            res.end();
             break;
           }
-          res.write(value);
+          if (value) {
+            bytesRead += value.byteLength;
+            if (bytesRead > MAX_MEDIA_PROXY_BYTES) {
+              releaseMediaSlotOnce();
+              reader.cancel().catch(() => {});
+              res.destroy();
+              break;
+            }
+            res.write(value);
+          }
         }
+      } finally {
+        res.off('close', onMediaClose);
+        releaseMediaSlotOnce();
       }
     } else {
       if (slot) slot.release();
@@ -1320,19 +2292,68 @@ function buildPublicRouteNoscriptMarkup(pathname: string): string {
 
 const STATIC_ASSET_EXT_RE = /\.(map|js|mjs|cjs|css|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|json)$/i;
 
-// Vite middleware or production static files with per-request CSP nonces
-async function startServer() {
-  // Ensure any unmatched /api/* route always returns JSON rather than falling through to index.html
-  app.all('/api/*', (_req: Request, res: Response) => {
-    res.status(404).json({ ok: false, error: 'API route not found.' });
+// Ensure any unmatched /api or /api/* route always returns structured JSON 404
+// before Vite middleware or production static fallback can ever touch it.
+app.all(['/api', '/api/*'], (req: Request, res: Response) => {
+  res.status(404).set('Cache-Control', 'no-store').json({
+    ok: false,
+    error: 'API route not found.',
+    errorOrigin: 'relay_not_found',
+    category: 'relay_not_found',
+    path: req.originalUrl,
   });
+});
 
-  const isProd = process.env.NODE_ENV === 'production';
+// Structured JSON error handler for malformed JSON bodies or >16MB payloads on /api/*
+app.use((err: any, req: Request, res: Response, next: express.NextFunction) => {
+  if (!err) return next();
+  if (req.originalUrl.startsWith('/api')) {
+    const status =
+      typeof err.status === 'number'
+        ? err.status
+        : err.type === 'entity.too.large'
+        ? 413
+        : 400;
+    return res.status(status).set('Cache-Control', 'no-store').json({
+      ok: false,
+      error:
+        status === 413
+          ? 'Request payload exceeds the 16 MB server limit.'
+          : 'Invalid JSON request payload.',
+      errorOrigin: status === 413 ? 'payload_too_large' : 'malformed_json',
+      category: status === 413 ? 'payload_too_large' : 'invalid_payload',
+    });
+  }
+  return next(err);
+});
+
+let frontendMounted = false;
+
+export async function mountFrontendRoutes(options?: {
+  mode?: 'development' | 'production';
+  skipViteInTest?: boolean;
+}): Promise<void> {
+  if (frontendMounted) return;
+  frontendMounted = true;
+
+  const isProd = (options?.mode || process.env.NODE_ENV) === 'production';
 
   if (!isProd) {
+    if (options?.skipViteInTest) {
+      app.get('*', (_req: Request, res: Response) => {
+        res.status(200).set('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html><body>Dev Shell</body></html>');
+      });
+      return;
+    }
+
     const { createServer } = await import('vite');
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: !disableHmr,
+        watch: disableHmr ? null : undefined,
+      },
       appType: 'custom',
     });
     app.use(vite.middlewares);
@@ -1340,6 +2361,7 @@ async function startServer() {
     app.use('*', async (req: Request, res: Response, next) => {
       if (
         (req.method !== 'GET' && req.method !== 'HEAD') ||
+        req.originalUrl === '/api' ||
         req.originalUrl.startsWith('/api/')
       ) {
         return next();
@@ -1380,10 +2402,27 @@ async function startServer() {
     });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    const prodTemplate = await fs.readFile(path.resolve(distPath, 'index.html'), 'utf8');
+    const distIndexPath = path.resolve(distPath, 'index.html');
+    let prodTemplate: string;
+    try {
+      prodTemplate = await fs.readFile(distIndexPath, 'utf8');
+    } catch {
+      throw new Error(
+        `Production frontend bundle not found at ${distIndexPath}. Run "npm run build" before starting in production or preview mode.`
+      );
+    }
+
     app.use(express.static(distPath, { index: false }));
 
     app.get('*', (req: Request, res: Response) => {
+      if (req.originalUrl === '/api' || req.originalUrl.startsWith('/api/')) {
+        return res.status(404).set('Cache-Control', 'no-store').json({
+          ok: false,
+          error: 'API route not found.',
+          category: 'relay_not_found',
+          path: req.originalUrl,
+        });
+      }
       const rawPath = req.originalUrl.split('?')[0].replace(/\/+$/, '') || '/';
       if (STATIC_ASSET_EXT_RE.test(rawPath)) {
         return res.status(404).end();
@@ -1409,10 +2448,45 @@ async function startServer() {
         .send(html);
     });
   }
+}
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Pebble Studio server running at http://localhost:${PORT}`);
+export { app };
+
+export async function startServer(options?: {
+  port?: number;
+  mode?: 'development' | 'production';
+  skipViteInTest?: boolean;
+}) {
+  const effectiveMode =
+    options?.mode ||
+    (process.env.NODE_ENV === 'production' ? 'production' : 'development');
+  const listenPort = options?.port ?? PORT;
+
+  await mountFrontendRoutes({
+    mode: effectiveMode,
+    skipViteInTest: options?.skipViteInTest,
+  });
+
+  return await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const server = app.listen(listenPort, '0.0.0.0', () => {
+      const address = server.address();
+      const boundPort =
+        address && typeof address === 'object' ? address.port : listenPort;
+      console.log(
+        `[Pebble] Express server ready | env=${effectiveMode} | port=${boundPort} | api=/api/health,/api/ai-relay,/api/workspace-gateway,/api/byok-proxy`
+      );
+      resolve(server);
+    });
   });
 }
 
-startServer();
+const isRunningUnderNodeTest =
+  process.env.PEBBLE_SKIP_AUTO_START === '1' ||
+  process.argv.some((arg) => arg.endsWith('.test.ts'));
+
+if (!isRunningUnderNodeTest) {
+  startServer().catch((err) => {
+    console.error('[Pebble] Failed to start Express server:', err);
+    process.exit(1);
+  });
+}

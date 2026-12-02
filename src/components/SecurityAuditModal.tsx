@@ -647,7 +647,7 @@ export function SecurityAuditModal({
             {/* Header */}
             <div className="px-6 py-5 bg-[#FFF2E9] border-b border-[#EBD6C8] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[16px] bg-[#FFE1D0] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-[14px] bg-[#FFE1D0] flex items-center justify-center">
                   <ShieldCheck className="w-5 h-5 text-[#783D28]" />
                 </div>
                 <div>
@@ -666,7 +666,7 @@ export function SecurityAuditModal({
                 type="button"
                 tone="warm"
                 onClick={onClose}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#6E584E] hover:text-[#30251F] hover:bg-[#FCECE1]"
+                className="min-h-[44px] min-w-[44px] rounded-[12px] flex items-center justify-center text-[#6E584E] hover:text-[#30251F] hover:bg-[#FCECE1]"
                 aria-label="Close Security Audit"
               >
                 <X className="w-5 h-5" />
@@ -691,7 +691,7 @@ export function SecurityAuditModal({
             {/* Tab 1: Audit Body */}
             {activeTab === 'audit' && (
               <div className="p-6 space-y-4 overflow-y-auto flex-1">
-                <div className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
+                <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5">
                       {isRunning ? (
@@ -717,7 +717,7 @@ export function SecurityAuditModal({
                       tone="warm"
                       onClick={runLiveSecurityAudit}
                       disabled={isRunning}
-                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] text-[13px] font-semibold disabled:opacity-50"
+                      className="min-h-[44px] rounded-[10px] inline-flex items-center gap-1.5 px-4 py-2 bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] text-[13px] font-semibold disabled:opacity-50"
                     >
                       {isRunning ? (
                         <M3WavySpinner size="xs" />
@@ -736,7 +736,7 @@ export function SecurityAuditModal({
                   {checks.map((item) => (
                     <div
                       key={item.id}
-                      className="p-4 rounded-[20px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
+                      className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
                     >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -746,12 +746,12 @@ export function SecurityAuditModal({
                       </h3>
                     </div>
                     {item.skipped ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E4E4E7] text-[#52525B] shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold bg-[#E4E4E7] text-[#52525B] shrink-0">
                         <MinusCircle className="w-3.5 h-3.5" />
                         <span>SKIPPED</span>
                       </span>
                     ) : item.inconclusive ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#B8431A] shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold bg-[#FEF3C7] text-[#B8431A] shrink-0">
                         <Clock className="w-3.5 h-3.5" />
                         <span>
                           {typeof item.retryAfterSec === 'number' &&
@@ -761,12 +761,12 @@ export function SecurityAuditModal({
                         </span>
                       </span>
                     ) : item.passed ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E6F4EC] text-[#2E6F4E] shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold bg-[#E6F4EC] text-[#2E6F4E] shrink-0">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>PASS</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBEAE5] text-[#A84436] shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold bg-[#FBEAE5] text-[#A84436] shrink-0">
                         <XCircle className="w-3.5 h-3.5" />
                         <span>FAIL</span>
                       </span>
@@ -795,7 +795,7 @@ export function SecurityAuditModal({
               </h3>
               <div className="text-[13px] text-[#30251F] space-y-2 leading-relaxed">
                 <div>
-                  <strong>Path A: Google AI Studio Direct Publish:</strong> Click <em>Publish</em> in the top-right corner to deploy straight to Google Cloud Run on a fast custom <code className="font-mono text-[12px] bg-[#FFFFFF] px-1 py-0.5 rounded">.run.app</code> subdomain with zero infrastructure setup.
+                  <strong>Path A: Google AI Studio Direct Publish:</strong> Click <em>Publish</em> in the top-right corner to deploy straight to Google Cloud Run on a fast custom <code className="font-mono text-[12px] bg-[#FFFFFF] px-1 py-0.5 rounded-[6px]">.run.app</code> subdomain with zero infrastructure setup.
                 </div>
                 <div>
                   <strong>Path B: Private GitHub + Vercel / Firebase Hosting:</strong> Export to a Private GitHub repository, connect to Vercel or Firebase App Hosting, and apply the ready-to-use production configs below.
@@ -824,7 +824,7 @@ export function SecurityAuditModal({
                         type="button"
                         tone="warm"
                         onClick={() => handleCopyFile(file.name, file.content)}
-                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FFF8F3] hover:bg-[#FCECE1] text-[#30251F] border border-[#EBD6C8] text-[12px] font-semibold"
+                        className="min-h-[44px] rounded-[10px] inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FFF8F3] hover:bg-[#FCECE1] text-[#30251F] border border-[#EBD6C8] text-[12px] font-semibold"
                       >
                         {copiedFileName === file.name ? (
                           <>
@@ -842,14 +842,14 @@ export function SecurityAuditModal({
                         type="button"
                         tone="dark"
                         onClick={() => handleDownloadFile(file.name, file.content)}
-                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[12px] shadow-xs"
+                        className="min-h-[44px] rounded-[10px] inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[12px] shadow-xs"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Download</span>
                       </M3RippleButton>
                     </div>
                   </div>
-                  <pre className="p-3.5 rounded-[16px] bg-[#30251F] text-[#FFF4EC] font-mono text-[11px] overflow-x-auto max-h-40 leading-relaxed">
+                  <pre className="p-3.5 rounded-[10px] bg-[#30251F] text-[#FFF4EC] font-mono text-[11px] overflow-x-auto max-h-40 leading-relaxed">
                     {file.content}
                   </pre>
                 </div>
@@ -867,7 +867,7 @@ export function SecurityAuditModal({
                 type="button"
                 tone="dark"
                 onClick={onClose}
-                className="min-h-[44px] px-5 py-1.5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
+                className="min-h-[44px] px-5 py-1.5 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
               >
                 Close Audit
               </M3RippleButton>

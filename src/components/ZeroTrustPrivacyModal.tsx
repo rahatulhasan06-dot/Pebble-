@@ -40,7 +40,7 @@ export function ZeroTrustPrivacyModal({
             {/* Header */}
             <div className="px-6 py-5 bg-[#FFF2E9] border-b border-[#EBD6C8] flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[16px] bg-[#FFE1D0] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-[14px] bg-[#FFE1D0] flex items-center justify-center">
                   <ShieldCheck className="w-5 h-5 text-[#783D28]" />
                 </div>
                 <div>
@@ -59,7 +59,7 @@ export function ZeroTrustPrivacyModal({
                 type="button"
                 tone="warm"
                 onClick={onClose}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#6E584E] hover:text-[#30251F] hover:bg-[#FCECE1]"
+                className="min-h-[44px] min-w-[44px] rounded-[12px] flex items-center justify-center text-[#6E584E] hover:text-[#30251F] hover:bg-[#FCECE1]"
                 aria-label="Close Privacy Guarantee"
               >
                 <X className="w-4 h-4" />
@@ -73,7 +73,7 @@ export function ZeroTrustPrivacyModal({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...M3_SPRINGS.expressiveFastSpatial, delay: 0.03 }}
-                className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
+                className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
               >
                 <div className="flex items-center gap-2.5 text-[#30251F]">
                   <KeyRound className="w-4 h-4 text-[#DF6842]" />
@@ -91,7 +91,7 @@ export function ZeroTrustPrivacyModal({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...M3_SPRINGS.expressiveFastSpatial, delay: 0.06 }}
-                className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
+                className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
               >
                 <div className="flex items-center gap-2.5 text-[#30251F]">
                   <Lock className="w-4 h-4 text-[#DF6842]" />
@@ -109,7 +109,7 @@ export function ZeroTrustPrivacyModal({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...M3_SPRINGS.expressiveFastSpatial, delay: 0.09 }}
-                className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
+                className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
               >
                 <div className="flex items-center gap-2.5 text-[#30251F]">
                   <Server className="w-4 h-4 text-[#DF6842]" />
@@ -127,7 +127,7 @@ export function ZeroTrustPrivacyModal({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...M3_SPRINGS.expressiveFastSpatial, delay: 0.12 }}
-                className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
+                className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-1.5"
               >
                 <div className="flex items-center gap-2.5 text-[#30251F]">
                   <HardDrive className="w-4 h-4 text-[#DF6842]" />
@@ -184,7 +184,7 @@ export function ZeroTrustPrivacyModal({
                     type="button"
                     tone="warm"
                     onClick={onOpenSecurityAudit}
-                    className="min-h-[44px] px-4 py-1.5 bg-[#FFFFFF] hover:bg-[#FFE1D0] border border-[#EBD6C8] text-[#783D28] text-[13px] font-semibold"
+                    className="min-h-[44px] px-4 py-1.5 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FFE1D0] border border-[#EBD6C8] text-[#783D28] text-[13px] font-semibold"
                   >
                     Run Security Audit
                   </M3RippleButton>
@@ -193,7 +193,7 @@ export function ZeroTrustPrivacyModal({
                   type="button"
                   tone="dark"
                   onClick={onClose}
-                  className="min-h-[44px] px-5 py-1.5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
+                  className="min-h-[44px] px-5 py-1.5 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
                 >
                   Understood
                 </M3RippleButton>

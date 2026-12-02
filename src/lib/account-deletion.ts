@@ -108,7 +108,11 @@ async function deleteCollectionInBatches(
 export async function deleteCloudData(
   uid: string,
   onProgress?: DeletionProgressCallback
-): Promise<{ threadsDeleted: number; vaultDocsDeleted: number }> {
+): Promise<{
+  threadsDeleted: number;
+  vaultDocsDeleted: number;
+  connectionsDeleted?: number;
+}> {
   if (!uid) throw new Error('A valid user ID is required to delete cloud data.');
 
   onProgress?.('Preparing cloud data deletion...', 0.1);
@@ -122,11 +126,19 @@ export async function deleteCloudData(
   );
 
   // 2. Delete all vault entries in users/{uid}/vault
-  onProgress?.('Deleting cloud vault & sync metadata...', 0.7);
+  onProgress?.('Deleting cloud vault & sync metadata...', 0.65);
   const vaultDocsDeleted = await deleteCollectionInBatches(
     `users/${uid}/vault`,
     onProgress,
     'Deleting cloud vault'
+  );
+
+  // 3. Delete all Topology 3 virtual connection metadata in users/{uid}/connections
+  onProgress?.('Deleting virtual key connection metadata...', 0.85);
+  const connectionsDeleted = await deleteCollectionInBatches(
+    `users/${uid}/connections`,
+    onProgress,
+    'Deleting virtual key connections'
   );
 
   wipeSyncCryptoKeyFromMemory();
@@ -134,7 +146,7 @@ export async function deleteCloudData(
 
   onProgress?.('Cloud data deletion complete.', 1.0);
 
-  return { threadsDeleted, vaultDocsDeleted };
+  return { threadsDeleted, vaultDocsDeleted, connectionsDeleted };
 }
 
 /**

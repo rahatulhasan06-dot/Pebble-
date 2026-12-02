@@ -94,7 +94,7 @@ export function AiConsentDialog({
       >
         {/* Header */}
         <div className="px-6 py-5 bg-[#FFF2E9] border-b border-[#EBD6C8] flex items-center gap-3">
-          <div className="w-11 h-11 rounded-[16px] bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-[14px] bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
@@ -122,7 +122,7 @@ export function AiConsentDialog({
             <strong className="font-semibold">{info.name}</strong>:
           </p>
 
-          <ul className="space-y-2.5 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] p-4 text-[13px]">
+          <ul className="space-y-2.5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] p-4 text-[13px]">
             <li className="flex items-start gap-2.5">
               <MessageSquare className="w-4 h-4 text-[#DF6842] shrink-0 mt-0.5" />
               <span>
@@ -160,7 +160,7 @@ export function AiConsentDialog({
             </li>
           </ul>
 
-          <div className="rounded-[18px] bg-[#FCECE1] border border-[#EBD6C8] p-3.5 text-[12px] text-[#783D28] leading-relaxed flex items-start gap-2.5">
+          <div className="rounded-[14px] bg-[#FCECE1] border border-[#EBD6C8] p-3.5 text-[12px] text-[#783D28] leading-relaxed flex items-start gap-2.5">
             <Lock className="w-4 h-4 text-[#783D28] shrink-0 mt-0.5" />
             <div>
               For <strong>Google Gemini</strong>, <strong>OpenAI</strong>,{' '}
@@ -202,7 +202,7 @@ export function AiConsentDialog({
             type="button"
             tone="warm"
             onClick={onDecline}
-            className="min-h-[44px] px-5 py-2 bg-[#FFFFFF] hover:bg-[#FCECE1] border border-[#EBD6C8] text-[#30251F] text-[13px] font-semibold"
+            className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FCECE1] border border-[#EBD6C8] text-[#30251F] text-[13px] font-semibold"
           >
             Not now
           </M3RippleButton>
@@ -211,7 +211,7 @@ export function AiConsentDialog({
             tone="dark"
             data-m3-agree="true"
             onClick={onAgree}
-            className="min-h-[44px] px-5 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[14px] font-semibold shadow-xs"
+            className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[14px] font-semibold shadow-xs"
           >
             I agree and continue
           </M3RippleButton>

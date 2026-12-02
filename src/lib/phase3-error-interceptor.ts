@@ -6,13 +6,24 @@
  */
 
 export type ErrorCategory =
+  | 'local_connection_failed'
+  | 'backend_unavailable'
+  | 'relay_not_found'
+  | 'html_instead_of_api'
+  | 'upstream_network'
   | 'auth_invalid_key'
   | 'rate_limit_429'
   | 'quota_billing'
   | 'cors_network'
+  | 'dns_failure'
+  | 'network_timeout'
   | 'model_not_found'
+  | 'unsupported_protocol'
+  | 'invalid_payload'
   | 'payload_too_large'
   | 'upstream_5xx'
+  | 'malformed_response'
+  | 'stream_interrupted'
   | 'aborted'
   | 'unknown_error'
   | 'unauthorized'
@@ -20,12 +31,21 @@ export type ErrorCategory =
   | 'model_error'
   | 'generic';
 
+export type ErrorLayer =
+  | 'application'
+  | 'transport'
+  | 'authentication'
+  | 'provider'
+  | 'model';
+
 export interface SanitizedProviderError {
   category: ErrorCategory;
+  layer: ErrorLayer;
   title: string;
   sanitizedMessage: string;
   recoverySuggestion: string;
   httpStatus?: number;
+  errorOrigin?: string;
 }
 
 export type SanitizedErrorInfo = SanitizedProviderError;
@@ -87,7 +107,16 @@ export function redactSecretsFromText(
 }
 
 /**
- * Classifies and sanitizes any error thrown during a model or workspace operation.
+ * Classifies and sanitizes any error thrown during a model or workspace operation,
+ * explicitly distinguishing:
+ *  1. Browser-direct local connection failure (`local_connection_failed`)
+ *  2. Backend unavailable (`backend_unavailable`)
+ *  3. Relay route unavailable (`relay_not_found`)
+ *  4. Relay HTML response (`html_instead_of_api`, layer `application`)
+ *  5. Upstream network / DNS / timeout failure (`upstream_network`, `dns_failure`, `network_timeout`)
+ *  6. Provider authentication rejection (`auth_invalid_key`)
+ *  7. Provider HTTP error (`upstream_5xx`, `rate_limit_429`, `model_not_found`, `invalid_payload`)
+ *  8. Browser CORS failure (`cors_network`)
  */
 export function sanitizeErrorMessage(
   rawError: unknown,
@@ -100,32 +129,314 @@ export function sanitizeErrorMessage(
       ? rawError
       : JSON.stringify(rawError || 'Unknown provider error');
 
+  const explicitStatus =
+    rawError &&
+    typeof rawError === 'object' &&
+    typeof (rawError as any).httpStatus === 'number'
+      ? ((rawError as any).httpStatus as number)
+      : undefined;
+
+  const explicitOrigin =
+    rawError &&
+    typeof rawError === 'object' &&
+    typeof (rawError as any).errorOrigin === 'string'
+      ? ((rawError as any).errorOrigin as string)
+      : undefined;
+
   const safeMsg = redactSecretsFromText(rawMessage, activeKeysToStrip);
   const lower = safeMsg.toLowerCase();
 
-  const statusMatch = safeMsg.match(/\b(400|401|402|403|404|413|429|500|502|503|504)\b/);
-  const httpStatus = statusMatch ? Number(statusMatch[1]) : undefined;
+  const statusMatch = safeMsg.match(
+    /\b(400|401|402|403|404|405|413|422|429|500|502|503|504)\b/
+  );
+  const httpStatus =
+    explicitStatus ?? (statusMatch ? Number(statusMatch[1]) : undefined);
 
+  // 1. Application-side / Relay HTML response (NEVER blame the API key or CORS)
   if (
-    httpStatus === 401 ||
-    httpStatus === 403 ||
-    lower.includes('invalid api key') ||
-    lower.includes('incorrect api key') ||
-    lower.includes('api_key_invalid') ||
-    lower.includes('authentication') ||
-    lower.includes('unauthorized')
+    explicitOrigin === 'relay_html' ||
+    lower.includes('server api relay returned an html') ||
+    lower.includes('returned an html warm-up') ||
+    lower.includes('backend health check returned html')
   ) {
     return {
-      category: 'auth_invalid_key',
-      title: 'Authentication / API Key Rejected (HTTP 401/403)',
+      category: 'html_instead_of_api',
+      layer: 'application',
+      title: 'Application Server Relay Returned HTML',
       sanitizedMessage: safeMsg,
       recoverySuggestion:
-        'Open API Keys & Models to verify your key is valid, unlocked in RAM, and has permission for this model.',
-      httpStatus: httpStatus || 401,
+        'Reload the app to refresh your session, or verify the Express backend is running (npm run dev / npm start). Do not replace your API key for this error.',
+      httpStatus,
+      errorOrigin: explicitOrigin || 'relay_html',
+    };
+  }
+
+  // 2. Relay route unavailable (HTTP 404 on /api/ai-relay)
+  if (
+    explicitOrigin === 'relay_404' ||
+    explicitOrigin === 'relay_not_found' ||
+    lower.includes('api route not found') ||
+    lower.includes('relay endpoint not found') ||
+    lower.includes('api relay route (/api/ai-relay) not found') ||
+    (lower.includes('/api/ai-relay') && httpStatus === 404)
+  ) {
+    return {
+      category: 'relay_not_found',
+      layer: 'application',
+      title: 'API Relay Route Unavailable (HTTP 404)',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Ensure the app is served via the Express server (`server.ts`) rather than a static-only Vite preview.',
+      httpStatus: 404,
+      errorOrigin: explicitOrigin || 'relay_not_found',
+    };
+  }
+
+  // 3. Application backend unavailable (including /api/ai-relay network fetch failure)
+  if (
+    explicitOrigin === 'relay_network' ||
+    lower.includes('application backend relay (/api/ai-relay) could not be reached') ||
+    lower.includes('could not reach app backend relay (/api/ai-relay)') ||
+    lower.includes('app backend relay (/api/ai-relay) is unavailable') ||
+    lower.includes('application backend unavailable') ||
+    lower.includes('backend health check failed')
+  ) {
+    return {
+      category: 'backend_unavailable',
+      layer: 'application',
+      title: 'Application Backend Relay Unavailable',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'The browser could not reach the Pebble Express relay (/api/ai-relay). Verify the backend server is running and reload the app. This is not a provider CORS or API key error.',
+      httpStatus: httpStatus || 503,
+      errorOrigin: explicitOrigin || 'relay_network',
+    };
+  }
+
+  // 4. Upstream HTML returned by a misconfigured provider endpoint URL
+  if (
+    explicitOrigin === 'upstream_html' ||
+    lower.includes('upstream endpoint returned an html page') ||
+    lower.includes('received an html webpage instead')
+  ) {
+    return {
+      category: 'html_instead_of_api',
+      layer: 'provider',
+      title: 'Endpoint Returned a Webpage (HTML) Instead of API JSON',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Check your Endpoint / Base URL in API Keys & Models — it points to an HTML webpage instead of the provider JSON API endpoint.',
+      httpStatus,
+      errorOrigin: explicitOrigin || 'upstream_html',
+    };
+  }
+
+  // 5. Browser-direct local / LAN connection failure (ONLY when actually connecting to localhost or LAN)
+  if (
+    explicitOrigin === 'browser_direct_local_failed' ||
+    explicitOrigin === 'browser_direct_lan_failed' ||
+    explicitOrigin === 'lan_mixed_content_blocked' ||
+    lower.includes('local loopback connection to') ||
+    lower.includes('local lan connection to') ||
+    lower.includes('private lan endpoint') ||
+    lower.includes('could not reach local endpoint')
+  ) {
+    const isLan =
+      explicitOrigin === 'browser_direct_lan_failed' ||
+      explicitOrigin === 'lan_mixed_content_blocked' ||
+      lower.includes('lan');
+    return {
+      category: 'local_connection_failed',
+      layer: 'transport',
+      title: isLan
+        ? 'Local LAN Endpoint Connection Failed'
+        : 'Localhost Server Connection Failed',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion: isLan
+        ? 'Verify your private LAN inference server is reachable on your local network, enables CORS headers, and is not blocked by browser HTTPS mixed-content rules.'
+        : 'Verify your local server (Ollama, LM Studio, or vLLM) is running on this port and allows browser CORS (e.g. OLLAMA_ORIGINS="*").',
+      httpStatus,
+      errorOrigin: explicitOrigin || 'browser_direct_local_failed',
+    };
+  }
+
+  // 6. DNS & Network Timeouts & Upstream Relay Network Failure
+  if (
+    explicitOrigin === 'dns_error' ||
+    lower.includes('dns lookup failed') ||
+    lower.includes('could not resolve dns') ||
+    lower.includes('failed public dns verification') ||
+    lower.includes('enotfound') ||
+    lower.includes('eai_again')
+  ) {
+    return {
+      category: 'dns_failure',
+      layer: 'transport',
+      title: 'Endpoint Domain Could Not Be Resolved (DNS Failure)',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Check the hostname spelling in your Endpoint URL and confirm the domain is publicly reachable.',
+      httpStatus: httpStatus || 502,
+      errorOrigin: explicitOrigin || 'dns_error',
     };
   }
 
   if (
+    explicitOrigin === 'timeout' ||
+    httpStatus === 504 ||
+    lower.includes('timed out') ||
+    lower.includes('timeout')
+  ) {
+    return {
+      category: 'network_timeout',
+      layer: 'transport',
+      title: 'Upstream Request Timed Out',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'The upstream AI provider took too long to respond. Retry the request, reduce output length, or check if the provider is experiencing latency.',
+      httpStatus: httpStatus || 504,
+      errorOrigin: explicitOrigin || 'timeout',
+    };
+  }
+
+  if (
+    explicitOrigin === 'network_error' ||
+    lower.includes('server relay could not reach the upstream api endpoint') ||
+    lower.includes('workspace gateway failed to reach upstream provider') ||
+    lower.includes('byok proxy failed to reach allowlisted upstream provider')
+  ) {
+    return {
+      category: 'upstream_network',
+      layer: 'transport',
+      title: 'Upstream Provider Unreachable',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'The Pebble server relay is running, but could not establish a connection to the upstream provider URL. Verify the Endpoint URL and upstream service status.',
+      httpStatus: httpStatus || 502,
+      errorOrigin: explicitOrigin || 'network_error',
+    };
+  }
+
+  // 7. Invalid endpoint or SSRF / Private-network protection errors (Transport/Config-side, NOT bad API key)
+  if (
+    explicitOrigin === 'invalid_endpoint' ||
+    lower.includes('invalid endpoint configuration')
+  ) {
+    return {
+      category: 'invalid_payload',
+      layer: 'application',
+      title: 'Invalid Endpoint URL Configuration',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Open API Keys & Models and enter a valid public https:// endpoint URL or http://localhost port.',
+      httpStatus: httpStatus || 400,
+      errorOrigin: 'invalid_endpoint',
+    };
+  }
+
+  if (
+    explicitOrigin === 'private_network_blocked' ||
+    lower.includes('private-network protection') ||
+    lower.includes('restricted non-public ip') ||
+    lower.includes('ssrf') ||
+    lower.includes('protocol "') ||
+    lower.includes('not in the strict')
+  ) {
+    return {
+      category: 'unsupported_protocol',
+      layer: 'transport',
+      title: 'Endpoint Blocked by Transport Policy',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Remote APIs must use a public https:// domain. Local models must use http://localhost:... or http://127.0.0.1:... directly from your browser.',
+      httpStatus: httpStatus || 403,
+      errorOrigin: explicitOrigin || 'private_network_blocked',
+    };
+  }
+
+  // 8. Stream interruption & malformed/empty responses
+  if (
+    lower.includes('stream interrupted') ||
+    lower.includes('unexpected stream termination')
+  ) {
+    return {
+      category: 'stream_interrupted',
+      layer: 'transport',
+      title: 'Streaming Connection Interrupted',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'The connection closed before the response finished. Retry the request or check your network stability.',
+      httpStatus,
+    };
+  }
+
+  if (
+    explicitOrigin === 'malformed_json' ||
+    lower.includes('empty response') ||
+    lower.includes('non-json response') ||
+    lower.includes('malformed') ||
+    lower.includes('invalid json')
+  ) {
+    return {
+      category: 'malformed_response',
+      layer: 'provider',
+      title: 'Malformed or Empty Provider Response',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Verify the selected API Format (OpenAI, Gemini, or Anthropic) matches this endpoint in Advanced settings.',
+      httpStatus,
+      errorOrigin: explicitOrigin,
+    };
+  }
+
+  // 9. Quota / Billing (check before generic 401/403 so 402/billing errors get the right layer)
+  if (
+    httpStatus === 402 ||
+    lower.includes('quota') ||
+    lower.includes('billing') ||
+    lower.includes('insufficient_quota') ||
+    lower.includes('credit balance') ||
+    lower.includes('insufficient balance')
+  ) {
+    return {
+      category: 'quota_billing',
+      layer: 'authentication',
+      title: 'Provider Quota or Billing Limit Reached',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Check your billing balance or spending cap on the provider dashboard, or switch to another saved model.',
+      httpStatus: httpStatus || 402,
+    };
+  }
+
+  // 10. Authentication / API Key errors
+  if (
+    explicitOrigin === 'upstream_auth' ||
+    httpStatus === 401 ||
+    httpStatus === 403 ||
+    lower.includes('invalid api key') ||
+    lower.includes('api key not valid') ||
+    lower.includes('incorrect api key') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('authentication') ||
+    lower.includes('unauthorized') ||
+    lower.includes('permission_denied')
+  ) {
+    return {
+      category: 'auth_invalid_key',
+      layer: 'authentication',
+      title: `Provider Authentication Rejected (HTTP ${httpStatus || 401})`,
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Open API Keys & Models to verify your API key or custom authentication headers are valid and have permission for this model.',
+      httpStatus: httpStatus || 401,
+      errorOrigin: explicitOrigin || 'upstream_auth',
+    };
+  }
+
+  // 11. Rate limiting
+  if (
+    explicitOrigin === 'upstream_rate_limit' ||
     httpStatus === 429 ||
     lower.includes('rate limit') ||
     lower.includes('resource_exhausted') ||
@@ -134,85 +445,130 @@ export function sanitizeErrorMessage(
   ) {
     return {
       category: 'rate_limit_429',
+      layer: 'provider',
       title: 'Rate Limit Reached (HTTP 429)',
       sanitizedMessage: safeMsg,
       recoverySuggestion:
-        'Wait 15–30 seconds before retrying, reduce token output length, or switch to a secondary model profile in the top bar.',
+        'Wait 15–30 seconds before retrying, reduce token output length, or switch to another saved model profile.',
       httpStatus: 429,
+      errorOrigin: explicitOrigin || 'upstream_rate_limit',
     };
   }
 
+  // 12. Model not found / invalid model
   if (
-    httpStatus === 402 ||
-    lower.includes('quota') ||
-    lower.includes('billing') ||
-    lower.includes('insufficient_quota') ||
-    lower.includes('credit balance')
-  ) {
-    return {
-      category: 'quota_billing',
-      title: 'Provider Quota or Billing Limit Reached',
-      sanitizedMessage: safeMsg,
-      recoverySuggestion:
-        'Check your billing balance on the provider dashboard or switch to another connected API key.',
-      httpStatus: httpStatus || 402,
-    };
-  }
-
-  if (
+    explicitOrigin === 'upstream_not_found' ||
     httpStatus === 404 ||
     lower.includes('model_not_found') ||
+    lower.includes('model not found') ||
     lower.includes('not found') ||
-    lower.includes('does not exist')
+    lower.includes('does not exist') ||
+    lower.includes('is not found for api version')
   ) {
     return {
       category: 'model_not_found',
+      layer: 'model',
       title: 'Model Identifier Not Found (HTTP 404)',
       sanitizedMessage: safeMsg,
       recoverySuggestion:
-        'Open API Keys & Models and click "Fetch /models" to select an exact model ID supported by your account.',
+        'The provider rejected this Model ID (404 Not Found). Open API Keys & Models and click "Fetch Models" or enter a valid model slug (e.g. gemini-2.5-flash).',
       httpStatus: 404,
+      errorOrigin: explicitOrigin || 'upstream_not_found',
     };
   }
 
+  // 13. Payload too large or invalid request payload
   if (
-    lower.includes('cors') ||
-    lower.includes('failed to fetch') ||
-    lower.includes('networkerror') ||
-    lower.includes('localhost')
+    explicitOrigin === 'payload_too_large' ||
+    httpStatus === 413 ||
+    lower.includes('payload too large') ||
+    lower.includes('entity too large')
   ) {
     return {
-      category: 'cors_network',
-      title: 'Browser Network / CORS Connection Error',
+      category: 'payload_too_large',
+      layer: 'model',
+      title: 'Request Payload Too Large (HTTP 413)',
       sanitizedMessage: safeMsg,
       recoverySuggestion:
-        'For localhost models (Ollama/vLLM), ensure your local server is running with CORS enabled (e.g. OLLAMA_ORIGINS=*).',
+        'Reduce attachment size or conversation length and retry.',
+      httpStatus: 413,
+      errorOrigin: explicitOrigin || 'payload_too_large',
     };
   }
 
   if (
+    explicitOrigin === 'upstream_client_error' ||
+    httpStatus === 400 ||
+    httpStatus === 422 ||
+    lower.includes('unsupported parameter') ||
+    lower.includes('invalid_request_error') ||
+    lower.includes('invalid argument')
+  ) {
+    return {
+      category: 'invalid_payload',
+      layer: 'model',
+      title: `Provider Rejected Request Parameters (HTTP ${httpStatus || 400})`,
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'Check your Model ID, API Format, and any Extra Request Body Parameters in Advanced settings.',
+      httpStatus: httpStatus || 400,
+      errorOrigin: explicitOrigin || 'upstream_client_error',
+    };
+  }
+
+  // 14. Upstream 5xx provider errors
+  if (
+    explicitOrigin === 'upstream_server' ||
     httpStatus === 500 ||
     httpStatus === 502 ||
-    httpStatus === 503 ||
-    httpStatus === 504
+    httpStatus === 503
   ) {
     return {
       category: 'upstream_5xx',
+      layer: 'provider',
       title: `Upstream Provider Server Error (HTTP ${httpStatus})`,
       sanitizedMessage: safeMsg,
       recoverySuggestion:
         'The AI provider experienced a temporary server error. Wait a few seconds and retry.',
       httpStatus,
+      errorOrigin: explicitOrigin || 'upstream_server',
+    };
+  }
+
+  // 15. Explicit Browser CORS failure vs Network Fetch failure
+  if (lower.includes('cors') || lower.includes('cross-origin')) {
+    return {
+      category: 'cors_network',
+      layer: 'transport',
+      title: 'Browser Cross-Origin (CORS) Policy Blocked Request',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'The target endpoint blocked a cross-origin browser request. Public HTTPS endpoints must route through /api/ai-relay; local endpoints must enable CORS headers.',
+      httpStatus,
+    };
+  }
+
+  if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
+    return {
+      category: 'backend_unavailable',
+      layer: 'application',
+      title: 'Network Fetch to Application Backend Failed',
+      sanitizedMessage: safeMsg,
+      recoverySuggestion:
+        'The browser could not complete the network request to the application server. Check your connection, verify the Express server is running, and retry.',
+      httpStatus: httpStatus || 503,
     };
   }
 
   return {
     category: 'unknown_error',
+    layer: 'provider',
     title: 'Request Execution Error',
     sanitizedMessage: safeMsg,
     recoverySuggestion:
-      'Review the error details above or test your connection in API Keys & Models.',
+      'Review the error details above or run Test Connection in API Keys & Models.',
     httpStatus,
+    errorOrigin: explicitOrigin,
   };
 }
 

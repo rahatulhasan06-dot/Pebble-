@@ -33,7 +33,12 @@ import {
   ThinkingLevel,
   ModelModality,
 } from '@/lib/types';
-import { executeByokChatCompletion } from '@/lib/api-adapters';
+import {
+  executeByokChatCompletion,
+  getOrCreateClientPrincipalId,
+  deleteServerVaultConnection,
+} from '@/lib/api-adapters';
+import { isLocalhostEndpointUrl } from '@/lib/universal-provider';
 import { PebbleBrandLogo, WorkspaceGeometricIcon } from '@/components/PebbleBrand';
 import { ChatWorkspaceView } from '@/components/ChatWorkspaceView';
 import {
@@ -99,6 +104,7 @@ import {
   initializeCloudSyncPassphrase,
   unlockCloudSyncWithPassphrase,
   deleteEncryptedProfilesFromCloud,
+  deleteVirtualConnectionFromCloud,
   scheduleDebouncedThreadPush,
   flushPendingThreadPushes,
   getUndecryptableThreadCount,
@@ -299,17 +305,46 @@ export default function PebblePhaseOneApp() {
       if (rawProfiles) {
         const parsed = JSON.parse(rawProfiles);
         if (Array.isArray(parsed)) {
-          // Ensure only encrypted_local profiles are loaded and strip any legacy plaintext customHeadersJson
+          // Load saved profiles (Remember-on-Device, AES-256-GCM Encrypted Vault, and Topology 3 Server Virtual Key)
           loadedProfiles = parsed
-            .filter((p: UserModelProfile) => p && p.id && p.customName)
+            .filter(
+              (p: UserModelProfile) =>
+                p &&
+                p.id &&
+                p.customName &&
+                (p.storageMode === 'encrypted_local' ||
+                  p.storageMode === 'local_unencrypted' ||
+                  (p.storageMode === 'server_vault' &&
+                    typeof p.connectionId === 'string' &&
+                    p.connectionId.length > 0))
+            )
             .map((p: any) => ({
               id: p.id,
               customName: p.customName,
               provider: p.provider,
+              apiFormat: p.apiFormat,
               modelId: p.modelId,
               endpointUrl: p.endpointUrl,
               storageMode: p.storageMode,
-              encryptedKey: p.encryptedKey,
+              connectionId:
+                p.storageMode === 'server_vault' &&
+                typeof p.connectionId === 'string'
+                  ? p.connectionId
+                  : undefined,
+              encryptedKey:
+                p.storageMode === 'encrypted_local' ? p.encryptedKey : undefined,
+              localSecretBundle:
+                p.storageMode === 'local_unencrypted' &&
+                p.localSecretBundle &&
+                typeof p.localSecretBundle.rawApiKey === 'string'
+                  ? {
+                      rawApiKey: p.localSecretBundle.rawApiKey,
+                      customHeadersJson:
+                        typeof p.localSecretBundle.customHeadersJson === 'string'
+                          ? p.localSecretBundle.customHeadersJson
+                          : undefined,
+                    }
+                  : undefined,
               maskedKey: p.maskedKey,
               status: p.status,
               createdAt: p.createdAt,
@@ -321,6 +356,18 @@ export default function PebblePhaseOneApp() {
         }
       }
       setProfiles(loadedProfiles);
+
+      // Auto-hydrate unprotected local profiles into memory so they work immediately across reloads
+      const autoHydratedSecrets: Record<string, DecryptedSecretBundle> = {};
+      for (const prof of loadedProfiles) {
+        if (prof.storageMode === 'local_unencrypted' && prof.localSecretBundle) {
+          autoHydratedSecrets[prof.id] = prof.localSecretBundle;
+        }
+      }
+      if (Object.keys(autoHydratedSecrets).length > 0) {
+        unlockedSecretsRef.current = autoHydratedSecrets;
+        setUnlockedSecretsMap(autoHydratedSecrets);
+      }
 
       const savedActiveId = window.localStorage.getItem(
         STORAGE_KEYS.ACTIVE_MODEL_ID
@@ -374,19 +421,30 @@ export default function PebblePhaseOneApp() {
     };
   }, []);
 
-  // Persist encrypted_local profiles to localStorage (never memory_only profiles, raw keys, or customHeadersJson)
+  // Persist encrypted_local, local_unencrypted, and server_vault profiles to localStorage (never memory_only profiles)
   useEffect(() => {
     if (!isHydrated || isWipingLocalDataRef.current) return;
     const diskSafeProfiles = profiles
-      .filter((p) => p.storageMode === 'encrypted_local')
+      .filter(
+        (p) =>
+          p.storageMode === 'encrypted_local' ||
+          p.storageMode === 'local_unencrypted' ||
+          (p.storageMode === 'server_vault' && Boolean(p.connectionId))
+      )
       .map((p) => ({
         id: p.id,
         customName: p.customName,
         provider: p.provider,
+        apiFormat: p.apiFormat,
         modelId: p.modelId,
         endpointUrl: p.endpointUrl,
         storageMode: p.storageMode,
-        encryptedKey: p.encryptedKey,
+        connectionId:
+          p.storageMode === 'server_vault' ? p.connectionId : undefined,
+        encryptedKey:
+          p.storageMode === 'encrypted_local' ? p.encryptedKey : undefined,
+        localSecretBundle:
+          p.storageMode === 'local_unencrypted' ? p.localSecretBundle : undefined,
         maskedKey: p.maskedKey,
         status: p.status,
         createdAt: p.createdAt,
@@ -792,10 +850,16 @@ export default function PebblePhaseOneApp() {
     showToast('Cloud sync locked · Sync encryption key wiped from memory.');
   }, [syncChatsEnabled, showToast, setIsSyncUnlocked, setCloudSyncState]);
 
-  // Lock Vault action: wipes all decrypted keys, custom headers, workspace encryption key, and cloud sync key from volatile memory
+  // Lock Vault action: wipes passphrase-encrypted & session-only keys, workspace encryption key, and cloud sync key from volatile memory
   const handleLockVault = useCallback(() => {
-    unlockedSecretsRef.current = {};
-    setUnlockedSecretsMap({});
+    const remainingUnprotected: Record<string, DecryptedSecretBundle> = {};
+    for (const prof of profilesRef.current) {
+      if (prof.storageMode === 'local_unencrypted' && prof.localSecretBundle) {
+        remainingUnprotected[prof.id] = prof.localSecretBundle;
+      }
+    }
+    unlockedSecretsRef.current = remainingUnprotected;
+    setUnlockedSecretsMap(remainingUnprotected);
     setProfiles((prev) => prev.filter((p) => p.storageMode !== 'memory_only'));
     lockWorkspaceEncryptionInMemory();
     wipeSyncCryptoKeyFromMemory();
@@ -803,7 +867,7 @@ export default function PebblePhaseOneApp() {
     setCloudSyncState((prev) => (syncChatsEnabled ? 'locked' : prev));
     globalVideoJobStore.pauseAllJobsOnLock();
     showToast(
-      'Vault locked · All decrypted API keys, custom headers & sync keys wiped from memory.'
+      'Vault locked · Protected vault & session keys wiped from memory.'
     );
   }, [syncChatsEnabled, showToast, setIsSyncUnlocked, setCloudSyncState]);
 
@@ -966,6 +1030,16 @@ export default function PebblePhaseOneApp() {
   };
 
   const handleDeleteModelProfile = (id: string) => {
+    const target = profiles.find((p) => p.id === id);
+    if (target?.storageMode === 'server_vault' && target.connectionId) {
+      void deleteServerVaultConnection(target.connectionId, cloudUser?.uid);
+      if (cloudUser?.uid) {
+        void deleteVirtualConnectionFromCloud(
+          cloudUser.uid,
+          target.connectionId
+        ).catch(() => {});
+      }
+    }
     setProfiles((prev) => {
       const next = prev.filter((p) => p.id !== id);
       if (activeModelId === id) {
@@ -1001,6 +1075,17 @@ export default function PebblePhaseOneApp() {
   };
 
   const handlePurgeAllKeys = () => {
+    for (const p of profiles) {
+      if (p.storageMode === 'server_vault' && p.connectionId) {
+        void deleteServerVaultConnection(p.connectionId, cloudUser?.uid);
+        if (cloudUser?.uid) {
+          void deleteVirtualConnectionFromCloud(
+            cloudUser.uid,
+            p.connectionId
+          ).catch(() => {});
+        }
+      }
+    }
     setProfiles([]);
     setActiveModelId(null);
     setUnlockedSecretsMap({});
@@ -1043,12 +1128,24 @@ export default function PebblePhaseOneApp() {
       return;
     }
 
-    const secretBundle = unlockedSecretsMap[activeProfile.id];
-    if (!secretBundle || !secretBundle.rawApiKey) {
+    const isServerVault =
+      activeProfile.storageMode === 'server_vault' &&
+      Boolean(activeProfile.connectionId);
+    const secretBundle =
+      unlockedSecretsMap[activeProfile.id] ||
+      (activeProfile.storageMode === 'local_unencrypted'
+        ? activeProfile.localSecretBundle
+        : undefined);
+    const isLocalEndpoint = isLocalhostEndpointUrl(activeProfile.endpointUrl);
+    if (
+      !isServerVault &&
+      (!secretBundle || !secretBundle.rawApiKey) &&
+      !isLocalEndpoint
+    ) {
       const lockedErrorMsg: ChatMessage = {
         id: `msg_err_${Date.now()}`,
         role: 'assistant',
-        content: `Model "${activeProfile.customName}" is currently locked in your AES-256-GCM Vault. Please unlock it with your 12+ character Vault Passphrase above before sending messages.`,
+        content: `Model "${activeProfile.customName}" is currently locked in your AES-256-GCM Vault. Please unlock it with your Vault Passphrase before sending messages.`,
         timestamp: Date.now(),
         modelCustomName: activeProfile.customName,
         provider: activeProfile.provider,
@@ -1080,22 +1177,33 @@ export default function PebblePhaseOneApp() {
     streamStore.startStream();
 
     try {
+      const principalId = getOrCreateClientPrincipalId(cloudUser?.uid);
       const res = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         modelId: activeProfile.modelId,
         endpointUrl: activeProfile.endpointUrl,
-        rawApiKey: secretBundle.rawApiKey,
+        rawApiKey: isServerVault ? '' : secretBundle?.rawApiKey || '',
+        connectionId: isServerVault ? activeProfile.connectionId : undefined,
+        userId: isServerVault ? principalId : undefined,
         messages: messagesHistory,
+        systemInstruction: wsDefinition?.systemInstruction,
         workspaceId: threadToRun.workspaceId,
         workspaceName: wsDefinition?.title,
         creativity: 0.7,
         replyLength: 4096,
         thinkingLevel,
-        customHeadersJson: secretBundle.customHeadersJson,
+        customHeadersJson: secretBundle?.customHeadersJson,
         optionalParamsJson: activeProfile.optionalParamsJson,
         signal: controller.signal,
         onPartialUpdate: (partial) => {
           streamStore.appendChunk(partial);
+        },
+        onReasoningUpdate: (reasoning) => {
+          streamStore.appendReasoning(reasoning);
+        },
+        onStatusUpdate: (status) => {
+          streamStore.setStatus(status);
         },
       });
 
@@ -1411,14 +1519,14 @@ export default function PebblePhaseOneApp() {
               <M3RippleButton
                 tone="warm"
                 onClick={() => setSidePanelOpen(false)}
-                className="lg:hidden min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-[#783D28] hover:bg-[#FFE1D0]"
+                className="lg:hidden min-w-[44px] min-h-[44px] w-11 h-11 rounded-[12px] flex items-center justify-center text-[#783D28] hover:bg-[#FFE1D0]"
                 ariaLabel="Close sidebar"
               >
                 <X className="w-4 h-4" />
               </M3RippleButton>
             </div>
 
-            {/* Material 3 Expressive Extended FAB (shape-morphs on hover & press) */}
+            {/* Material 3 Expressive Extended FAB (concentric 16px inside sidebar p-4) */}
             <M3RippleButton
               morph="fab"
               tone="dark"
@@ -1426,7 +1534,7 @@ export default function PebblePhaseOneApp() {
                 handleStartNewChat();
                 setSidePanelOpen(false);
               }}
-              className="w-full min-h-[52px] px-5 py-3 bg-[#F47F55] hover:bg-[#EA7348] text-[#30251F] font-heading font-bold text-[15px] flex items-center justify-center gap-2.5 shadow-[0_4px_14px_rgba(244,127,85,0.28)] hover:shadow-[0_6px_20px_rgba(223,104,66,0.34)]"
+              className="w-full min-h-[52px] px-5 py-3 rounded-[16px] bg-[#F47F55] hover:bg-[#EA7348] text-[#30251F] font-heading font-bold text-[15px] flex items-center justify-center gap-2.5 shadow-[0_4px_14px_rgba(244,127,85,0.28)] hover:shadow-[0_6px_20px_rgba(223,104,66,0.34)]"
             >
               <Plus className="w-5 h-5 shrink-0 stroke-[2.5]" />
               <span>New Chat</span>
@@ -1496,7 +1604,7 @@ export default function PebblePhaseOneApp() {
                     onFocus={item.prefetch}
                     onTouchStart={item.prefetch}
                     onClick={item.onClick}
-                    className={`w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-[14px] transition-colors ${
+                    className={`w-full min-h-[48px] px-4 py-2.5 rounded-[12px] flex items-center justify-between text-[14px] transition-colors ${
                       isActive
                         ? 'text-[#30251F] font-bold'
                         : 'text-[#6E584E] hover:bg-[#FCECE1] hover:text-[#30251F] font-medium'
@@ -1506,7 +1614,7 @@ export default function PebblePhaseOneApp() {
                       <motion.span
                         layoutId="m3-active-nav-pill"
                         transition={M3_SPRINGS.expressiveFastSpatial}
-                        className="absolute inset-0 rounded-full bg-[#FFE1D0] border border-[#DF6842]/30"
+                        className="absolute inset-0 rounded-[12px] bg-[#FFE1D0] border border-[#DF6842]/30"
                         aria-hidden="true"
                       />
                     )}
@@ -1531,13 +1639,13 @@ export default function PebblePhaseOneApp() {
             <PWAInstallButton />
           </nav>
 
-          {/* Active Specialized Workspace Indicator if inside a Playground Workspace */}
+          {/* Active Specialized Workspace Indicator if inside a Playground Workspace (outer 22px - 12px = 10px inner) */}
           {activeWorkspaceMeta && (
             <motion.div
               initial={{ opacity: 0, y: 8, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={M3_SPRINGS.expressiveDefaultSpatial}
-              className="p-3.5 rounded-[22px] bg-[#FCECE1] border border-[#EBD6C8] space-y-2.5"
+              className="p-3 rounded-[22px] bg-[#FCECE1] border border-[#EBD6C8] space-y-2.5"
             >
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#783D28]">
@@ -1549,7 +1657,7 @@ export default function PebblePhaseOneApp() {
                     setMainView('playground');
                     setSidePanelOpen(false);
                   }}
-                  className="min-h-[36px] px-2.5 rounded-full text-[12px] font-semibold text-[#B8431A] hover:bg-[#FFE1D0] flex items-center cursor-pointer"
+                  className="min-h-[34px] px-2.5 rounded-[10px] text-[12px] font-semibold text-[#B8431A] hover:bg-[#FFE1D0] flex items-center cursor-pointer"
                 >
                   Switch
                 </button>
@@ -1557,7 +1665,7 @@ export default function PebblePhaseOneApp() {
               <div className="flex items-center gap-2.5">
                 <M3ExpressiveShapeBadge
                   isActive
-                  className="w-9 h-9 bg-[#FFFFFF] border border-[#EBD6C8]"
+                  className="w-9 h-9 rounded-[10px] bg-[#FFFFFF] border border-[#EBD6C8]"
                 >
                   <WorkspaceGeometricIcon
                     iconType={activeWorkspaceMeta.iconType}
@@ -2080,6 +2188,7 @@ export default function PebblePhaseOneApp() {
               profiles={profiles}
               activeModelId={activeModelId}
               unlockedSecretsMap={unlockedSecretsMap}
+              currentUserId={cloudUser?.uid}
               presetModality={presetModality}
               onClearPresetModality={() => setPresetModality(null)}
               onSaveProfile={handleSaveModelProfile}
@@ -2101,7 +2210,7 @@ export default function PebblePhaseOneApp() {
         </AnimatePresence>
       </main>
 
-      {/* Floating Warm Apricot Background Video Job Pill (completed, failed, timed_out_recoverable, paused_locked) */}
+            {/* Floating Warm Apricot Background Video Job Toast (outer 22px - 12px = 10px inner) */}
       <AnimatePresence>
         {videoJobNotification && (
           <motion.div
@@ -2112,7 +2221,7 @@ export default function PebblePhaseOneApp() {
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             role="status"
             aria-live="polite"
-            className="fixed top-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-[18px] bg-[#FFF0E5] border border-[#DF6842] text-[#783D28] shadow-[0_8px_24px_rgba(244,127,85,0.2)]"
+            className="fixed top-4 right-4 z-50 flex items-center gap-3 p-3 rounded-[22px] bg-[#FFF0E5] border border-[#DF6842] text-[#783D28] shadow-[0_8px_24px_rgba(244,127,85,0.2)]"
           >
             <button
               type="button"
@@ -2121,7 +2230,7 @@ export default function PebblePhaseOneApp() {
                 handleSwitchWorkspace('video-gen');
                 setVideoJobNotification(null);
               }}
-              className="flex items-center gap-3 text-left focus:outline-none focus:ring-2 focus:ring-[#DF6842] rounded-[12px] cursor-pointer"
+              className="flex items-center gap-3 text-left focus:outline-none focus:ring-2 focus:ring-[#DF6842] rounded-[10px] cursor-pointer"
             >
               <div className="w-8 h-8 rounded-[10px] bg-[#F47F55] text-[#30251F] flex items-center justify-center shrink-0">
                 {videoJobNotification.type === 'paused_locked' ? (
@@ -2144,14 +2253,14 @@ export default function PebblePhaseOneApp() {
                   {videoJobNotification.message}
                 </div>
               </div>
-              <span className="min-h-[44px] px-3 py-1.5 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[12px] font-semibold flex items-center transition-colors shrink-0">
+              <span className="min-h-[40px] px-3 py-1.5 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[12px] font-semibold flex items-center transition-colors shrink-0">
                 Open Job
               </span>
             </button>
             <button
               type="button"
               onClick={() => setVideoJobNotification(null)}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#7A6459] hover:text-[#30251F] cursor-pointer"
+              className="min-w-[40px] min-h-[40px] rounded-[10px] flex items-center justify-center text-[#7A6459] hover:text-[#30251F] hover:bg-[#FFE1D0] cursor-pointer"
               aria-label="Dismiss video job notification"
             >
               <X className="w-4 h-4" />
@@ -2171,7 +2280,7 @@ export default function PebblePhaseOneApp() {
             transition={M3_SPRINGS.expressiveDefaultSpatial}
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 px-5 py-3.5 rounded-full bg-[#30251F] text-[#FFF4EC] text-[13px] font-semibold shadow-[0_12px_32px_rgba(48,37,31,0.28)] border border-[#7A6459]/30 flex items-center gap-2.5"
+            className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-[16px] bg-[#30251F] text-[#FFF4EC] text-[13px] font-semibold shadow-[0_12px_32px_rgba(48,37,31,0.28)] border border-[#7A6459]/30 flex items-center gap-2.5"
           >
             <ShieldCheck className="w-4 h-4 text-[#F47F55] shrink-0" />
             <span>{vaultToast}</span>

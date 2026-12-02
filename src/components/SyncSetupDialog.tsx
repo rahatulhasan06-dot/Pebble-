@@ -136,7 +136,7 @@ export function SyncSetupDialog({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[16px] bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0">
                   <Lock className="w-5 h-5" />
                 </div>
                 <div>
@@ -162,7 +162,7 @@ export function SyncSetupDialog({
                 tone="warm"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#7A6459] hover:bg-[#FCECE1] hover:text-[#30251F] disabled:opacity-50"
+                className="min-w-[44px] min-h-[44px] rounded-[12px] flex items-center justify-center text-[#7A6459] hover:bg-[#FCECE1] hover:text-[#30251F] disabled:opacity-50"
                 ariaLabel="Close sync setup dialog"
               >
                 <X className="w-5 h-5" />
@@ -174,7 +174,7 @@ export function SyncSetupDialog({
             )}
 
             {/* Disclosure Box */}
-            <div className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2.5 text-[13px] leading-relaxed">
+            <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2.5 text-[13px] leading-relaxed">
               <div className="font-heading font-bold text-[#30251F] flex items-center gap-2">
                 <Shield className="w-4 h-4 text-[#DF6842] shrink-0" />
                 <span>What is uploaded and where it is stored</span>
@@ -217,7 +217,7 @@ export function SyncSetupDialog({
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Passphrase Warning */}
-              <div className="p-3.5 rounded-[18px] bg-[#FCECE1] border border-[#EBD6C8] flex items-start gap-2.5 text-[13px] text-[#783D28]">
+              <div className="p-3.5 rounded-[14px] bg-[#FCECE1] border border-[#EBD6C8] flex items-start gap-2.5 text-[13px] text-[#783D28]">
                 <AlertTriangle className="w-4 h-4 text-[#DF6842] shrink-0 mt-0.5" />
                 <span>
                   <strong>Separate sync passphrase:</strong> Choose a passphrase
@@ -245,13 +245,13 @@ export function SyncSetupDialog({
                     onChange={(e) => setPassphrase(e.target.value)}
                     autoComplete="new-password"
                     placeholder="Enter at least 12 characters…"
-                    className="w-full min-h-[44px] px-4 py-2.5 pr-12 rounded-[16px] bg-[#FFFFFF] border border-[#E5CFC0] text-[14px] text-[#30251F] focus:outline-none focus:border-[#DF6842] focus:ring-2 focus:ring-[#DF6842]/20"
+                    className="w-full min-h-[44px] px-4 py-2.5 pr-12 rounded-[12px] bg-[#FFFFFF] border border-[#E5CFC0] text-[14px] text-[#30251F] focus:outline-none focus:border-[#DF6842] focus:ring-2 focus:ring-[#DF6842]/20"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassphrase((v) => !v)}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#7A6459] hover:text-[#30251F] cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-[8px] flex items-center justify-center text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1] cursor-pointer"
                     aria-label={
                       showPassphrase ? 'Hide sync passphrase' : 'Show sync passphrase'
                     }
@@ -294,7 +294,7 @@ export function SyncSetupDialog({
                   onChange={(e) => setConfirmPassphrase(e.target.value)}
                   autoComplete="new-password"
                   placeholder="Re-enter your sync passphrase…"
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-[16px] bg-[#FFFFFF] border border-[#E5CFC0] text-[14px] text-[#30251F] focus:outline-none focus:border-[#DF6842] focus:ring-2 focus:ring-[#DF6842]/20"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-[#FFFFFF] border border-[#E5CFC0] text-[14px] text-[#30251F] focus:outline-none focus:border-[#DF6842] focus:ring-2 focus:ring-[#DF6842]/20"
                   required
                 />
                 {confirmPassphrase.length > 0 && (
@@ -313,7 +313,7 @@ export function SyncSetupDialog({
               </div>
 
               {/* Optional encrypted key vault toggle (off by default) */}
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8]">
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#FFFFFF] border border-[#EBD6C8]">
                 <span className="text-[13px] text-[#30251F] leading-snug">
                   <strong className="block">
                     Also sync my encrypted API keys (optional, off by default)
@@ -332,7 +332,7 @@ export function SyncSetupDialog({
               </div>
 
               {/* Required opt-in switch */}
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-[20px] bg-[#FFF2E9] border border-[#E5CFC0]">
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#FFF2E9] border border-[#E5CFC0]">
                 <span className="text-[13px] text-[#30251F] leading-snug">
                   I understand that my encrypted chats (and unencrypted workspace IDs
                   and timestamps) will be stored in Google Cloud Firestore, and that
@@ -354,7 +354,7 @@ export function SyncSetupDialog({
                     exit={{ opacity: 0, y: -4 }}
                     transition={M3_SPRINGS.expressiveFastEffects}
                     role="alert"
-                    className="p-3.5 rounded-[16px] bg-[#FBEAE5] border border-[#F5C2B8] text-[13px] text-[#A84436]"
+                    className="p-3.5 rounded-[12px] bg-[#FBEAE5] border border-[#F5C2B8] text-[13px] text-[#A84436]"
                   >
                     {displayError}
                   </motion.div>
@@ -367,7 +367,7 @@ export function SyncSetupDialog({
                   tone="warm"
                   onClick={onClose}
                   disabled={isSubmitting}
-                  className="min-h-[44px] px-5 py-2 bg-[#FFFFFF] border border-[#EBD6C8] hover:bg-[#FCECE1] text-[14px] font-semibold text-[#30251F] disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#FFFFFF] border border-[#EBD6C8] hover:bg-[#FCECE1] text-[14px] font-semibold text-[#30251F] disabled:opacity-50"
                 >
                   Keep Sync Off
                 </M3RippleButton>
@@ -375,7 +375,7 @@ export function SyncSetupDialog({
                   type="submit"
                   tone="dark"
                   disabled={!canSubmit}
-                  className="min-h-[44px] px-5 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] flex items-center gap-2 shadow-xs disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] flex items-center gap-2 shadow-xs disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>

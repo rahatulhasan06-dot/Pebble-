@@ -83,44 +83,35 @@ export function ActionableErrorCard({
       transition={M3_SPRINGS.expressiveDefaultSpatial}
       className="w-full rounded-[24px] p-4 sm:p-5 bg-[#FBEAE5] border border-[#A84436]/25 text-[#A84436] space-y-3 shadow-xs"
     >
-      {/* Error Header & Sanitized Message */}
+      {/* Error Header & Sanitized Message (outer 24px - 16px = 10px..12px inner) */}
       <div className="flex items-start gap-3">
-        <div className="w-9 h-9 rounded-[14px] bg-[#FFFFFF]/80 border border-[#A84436]/20 flex items-center justify-center shrink-0 mt-0.5">
+        <div className="w-9 h-9 rounded-[10px] bg-[#FFFFFF]/80 border border-[#A84436]/20 flex items-center justify-center shrink-0 mt-0.5">
           <AlertCircle className="w-4.5 h-4.5 text-[#A84436]" />
         </div>
         <div className="space-y-1.5 min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-heading font-bold text-[15px] tracking-[-0.01em]">
-              {isUnauthorized && 'Authentication Error · Key Rejected'}
-              {isRateLimit && 'Rate Limit / Quota Exceeded (HTTP 429)'}
-              {errorInfo.category === 'cors_network' && 'Connection / CORS Blocked'}
-              {errorInfo.category === 'model_error' && 'Model Request Error'}
-              {!isUnauthorized &&
-                !isRateLimit &&
-                errorInfo.category !== 'cors_network' &&
-                errorInfo.category !== 'model_error' &&
-                'Request Failed'}
+              {errorInfo.title || 'Request Failed'}
               <span className="ml-1.5 text-[12px] font-mono text-[#A84436]/80 font-normal">
                 ({modelCustomName}{modelId ? ` · ${modelId}` : ''})
               </span>
             </span>
 
-            {typeof errorInfo.httpStatus === 'number' && (
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#A84436]">
-                HTTP {errorInfo.httpStatus}
+            <div className="flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-[8px] bg-[#FFFFFF]/80 border border-[#A84436]/20 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#A84436]">
+                Layer: {errorInfo.layer}
               </span>
-            )}
+              {typeof errorInfo.httpStatus === 'number' && (
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#A84436]">
+                  HTTP {errorInfo.httpStatus}
+                </span>
+              )}
+            </div>
           </div>
 
-          <p className="text-[13px] font-mono leading-relaxed break-words bg-[#FFFFFF]/70 p-3 rounded-[14px] border border-[#A84436]/20">
+          <p className="text-[13px] font-mono leading-relaxed break-words bg-[#FFFFFF]/70 p-3 rounded-[10px] border border-[#A84436]/20">
             {errorInfo.sanitizedMessage}
           </p>
-
-          {isUnauthorized && (
-            <p className="text-[12px] text-[#A84436]/90">
-              The API key for <strong>{modelCustomName}</strong> was rejected by the provider. Verify your API key or permissions in API Keys &amp; Models.
-            </p>
-          )}
 
           {isRateLimit && (
             <div className="flex items-center gap-2 text-[12px] font-medium pt-0.5">
@@ -135,21 +126,21 @@ export function ActionableErrorCard({
             </div>
           )}
 
-          {errorInfo.category === 'cors_network' && (
+          {errorInfo.recoverySuggestion && (
             <p className="text-[12px] text-[#A84436]/90">
-              The browser direct fetch failed. If using a local endpoint (Ollama / vLLM), ensure CORS is enabled and the server is running.
+              {errorInfo.recoverySuggestion}
             </p>
           )}
         </div>
       </div>
 
-      {/* 1-Click Action Buttons */}
+      {/* 1-Click Action Buttons (concentric 10px inside 24px card) */}
       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#A84436]/15">
         <M3RippleButton
           type="button"
           tone="light"
           onClick={onRetry}
-          className="min-h-[44px] px-4 py-1.5 bg-[#A84436] hover:bg-[#8D3427] text-[#FFFFFF] text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-xs"
+          className="min-h-[42px] px-4 py-1.5 rounded-[10px] bg-[#A84436] hover:bg-[#8D3427] text-[#FFFFFF] text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-xs"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>{isRateLimit ? 'Retry Request Now' : 'Retry Request'}</span>
@@ -160,7 +151,7 @@ export function ActionableErrorCard({
             type="button"
             tone="warm"
             onClick={onOpenModelsManager}
-            className="min-h-[44px] px-4 py-1.5 bg-[#FFFFFF] hover:bg-[#FFF8F3] text-[#30251F] border border-[#EBD6C8] text-[13px] font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[42px] px-4 py-1.5 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFF8F3] text-[#30251F] border border-[#EBD6C8] text-[13px] font-semibold inline-flex items-center gap-1.5"
           >
             <KeyRound className="w-3.5 h-3.5 text-[#DF6842]" />
             <span>Fix API Key in Models</span>
@@ -175,7 +166,7 @@ export function ActionableErrorCard({
               onClick={() => setShowSwitchDropdown((v) => !v)}
               ariaExpanded={showSwitchDropdown}
               ariaHasPopup="menu"
-              className="min-h-[44px] px-4 py-1.5 bg-[#FFFFFF] hover:bg-[#FFF8F3] text-[#30251F] border border-[#EBD6C8] text-[13px] font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[42px] px-4 py-1.5 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFF8F3] text-[#30251F] border border-[#EBD6C8] text-[13px] font-semibold inline-flex items-center gap-1.5"
             >
               <Layers className="w-3.5 h-3.5 text-[#DF6842]" />
               <span>Switch to Another Saved Model</span>
@@ -211,7 +202,7 @@ export function ActionableErrorCard({
                         setShowSwitchDropdown(false);
                         onRetry();
                       }}
-                      className="w-full min-h-[44px] text-left px-3 py-2 rounded-[14px] hover:bg-[#FCECE1] text-[12px] text-[#30251F] flex items-center justify-between"
+                      className="w-full min-h-[42px] text-left px-3 py-2 rounded-[14px] hover:bg-[#FCECE1] text-[12px] text-[#30251F] flex items-center justify-between"
                     >
                       <span className="font-semibold truncate">{p.customName}</span>
                       <span className="text-[11px] font-mono text-[#7A6459]">{p.provider}</span>
@@ -227,7 +218,7 @@ export function ActionableErrorCard({
           type="button"
           tone="warm"
           onClick={onOpenModelsManager}
-          className="min-h-[44px] px-3.5 py-1.5 text-[12px] font-semibold text-[#A84436] hover:bg-[#FFFFFF]/60 ml-auto"
+          className="min-h-[42px] px-3.5 py-1.5 rounded-[10px] text-[12px] font-semibold text-[#A84436] hover:bg-[#FFFFFF]/60 ml-auto"
         >
           Model Settings
         </M3RippleButton>

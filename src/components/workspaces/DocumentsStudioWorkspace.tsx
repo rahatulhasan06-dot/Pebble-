@@ -310,10 +310,12 @@ Return the complete, updated document in clean Markdown with clear headings, tab
 
       const res = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         endpointUrl: activeProfile.endpointUrl,
         modelId: activeProfile.modelId,
         rawApiKey: activeSecret.rawApiKey,
         customHeadersJson: activeSecret.customHeadersJson,
+        optionalParamsJson: activeProfile.optionalParamsJson,
         workspaceId: 'documentation',
         systemInstruction:
           'You are a Principal Technical Writer and Document Architect. Output clean, well-structured Markdown.',
@@ -444,7 +446,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
 
         {/* Sanitized Multi-Format Export Bar */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <label className="min-h-[44px] flex cursor-pointer items-center gap-1.5 rounded-full border border-[#EBD6C8] bg-[#FFF8F3] px-3.5 py-1.5 text-[12px] font-semibold text-[#30251F] hover:border-[#F47F55] hover:bg-[#FCECE1] transition-colors">
+          <label className="min-h-[44px] flex cursor-pointer items-center gap-1.5 rounded-[12px] border border-[#EBD6C8] bg-[#FFF8F3] px-3.5 py-1.5 text-[12px] font-semibold text-[#30251F] hover:border-[#F47F55] hover:bg-[#FCECE1] transition-colors">
             <Upload className="h-3.5 w-3.5 text-[#DF6842]" />
             Import
             <input
@@ -459,7 +461,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
               key={fmt}
               tone="warm"
               onClick={() => triggerExport(fmt)}
-              className="min-h-[44px] flex items-center gap-1 border border-[#EBD6C8] bg-[#FFFFFF] px-3.5 py-1.5 text-[11px] font-bold uppercase text-[#30251F] hover:border-[#F47F55] hover:bg-[#FFF0E5]"
+              className="min-h-[44px] rounded-[12px] flex items-center gap-1 border border-[#EBD6C8] bg-[#FFFFFF] px-3.5 py-1.5 text-[11px] font-bold uppercase text-[#30251F] hover:border-[#F47F55] hover:bg-[#FFF0E5]"
             >
               <Download className="h-3 w-3 text-[#DF6842]" />
               {fmt}
@@ -468,7 +470,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
           <M3RippleButton
             tone="dark"
             onClick={() => window.print()}
-            className="min-h-[44px] bg-[#F47F55] px-4 py-1.5 text-[12px] font-bold text-[#30251F] hover:bg-[#EA7348]"
+            className="min-h-[44px] rounded-[12px] bg-[#F47F55] px-4 py-1.5 text-[12px] font-bold text-[#30251F] hover:bg-[#EA7348]"
           >
             Print / PDF
           </M3RippleButton>
@@ -519,7 +521,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                   key={name}
                   tone="warm"
                   onClick={() => handleLoadTemplate(name, tpl)}
-                  className={`px-3.5 py-2 text-left text-[12px] font-semibold transition-colors ${
+                  className={`rounded-[12px] px-3.5 py-2 text-left text-[12px] font-semibold transition-colors ${
                     docTitle === name
                       ? 'bg-[#FFE1D0] text-[#783D28]'
                       : 'bg-[#FFF8F3] text-[#30251F] hover:bg-[#FCECE1]'
@@ -542,7 +544,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                   type="button"
                   onClick={() => handleJumpToOutlineHeading(h.lineIndex)}
                   style={{ paddingLeft: `${8 + (h.level - 1) * 10}px` }}
-                  className="block w-full truncate rounded-full py-1.5 pr-2 text-left text-[12px] text-[#6E584E] hover:bg-[#FCECE1] hover:text-[#30251F] cursor-pointer"
+                  className="block w-full truncate rounded-[10px] py-1.5 pr-2 text-left text-[12px] text-[#6E584E] hover:bg-[#FCECE1] hover:text-[#30251F] cursor-pointer"
                 >
                   {h.level === 1 ? '• ' : '◦ '}
                   {h.text}
@@ -607,7 +609,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                 {showDocPageSkeleton ? (
                   <SkeletonRegion
                     label="document draft"
-                    className="w-full flex-1 rounded-[20px] border border-[#EBD6C8] bg-[#FFF8F3] p-5 space-y-4"
+                    className="w-full flex-1 rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] p-5 space-y-4"
                   >
                     <SkeletonText lines={5} />
                     <SkeletonText lines={4} />
@@ -618,7 +620,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                     rows={18}
                     value={docContent}
                     onChange={(e) => setDocContent(e.target.value)}
-                    className="w-full flex-1 rounded-[20px] border border-[#EBD6C8] bg-[#FFF8F3] p-4 font-mono text-[13px] leading-relaxed text-[#30251F] focus:border-[#DF6842] focus:outline-none"
+                    className="w-full flex-1 rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] p-4 font-mono text-[13px] leading-relaxed text-[#30251F] focus:border-[#DF6842] focus:outline-none"
                   />
                 )}
               </motion.div>
@@ -631,9 +633,9 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={M3_SPRINGS.expressiveFastSpatial}
-                className="max-h-[460px] overflow-y-auto rounded-[22px] border border-[#EBD6C8] bg-[#FFF8F3] p-6 shadow-inner"
+                className="max-h-[460px] overflow-y-auto rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] p-6 shadow-inner"
               >
-                <div className="mx-auto max-w-[68ch] rounded-[22px] border border-[#EBD6C8] bg-[#FFFFFF] p-6">
+                <div className="mx-auto max-w-[68ch] rounded-[12px] border border-[#EBD6C8] bg-[#FFFFFF] p-6">
                   <SanitizedMarkdownRenderer content={docContent} />
                 </div>
               </motion.div>
@@ -646,17 +648,17 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={M3_SPRINGS.expressiveFastSpatial}
-                className="rounded-[20px] border border-[#EBD6C8] bg-[#FFF8F3] overflow-hidden"
+                className="rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] overflow-hidden"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EBD6C8] bg-[#FFF0E5] px-3.5 py-2 text-[11px]">
                   <span className="font-semibold text-[#783D28]">
                     Comparing against: {comparedSnapshot?.label || 'Previous Version'}
                   </span>
                   <div className="flex items-center gap-2 font-mono font-semibold">
-                    <span className="rounded-full bg-[#E6F4EC] px-2 py-0.5 text-[#2E6F4E]">
+                    <span className="rounded-[6px] bg-[#E6F4EC] px-2 py-0.5 text-[#2E6F4E]">
                       +{liveDiff.addedCount} added
                     </span>
-                    <span className="rounded-full bg-[#FBEAE5] px-2 py-0.5 text-[#A84436]">
+                    <span className="rounded-[6px] bg-[#FBEAE5] px-2 py-0.5 text-[#A84436]">
                       -{liveDiff.removedCount} removed
                     </span>
                   </div>
@@ -720,7 +722,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                   morph="pill"
                   disabled={isGenerating}
                   onClick={() => handleRunSectionAction(action)}
-                  className="min-h-[44px] flex items-center justify-between rounded-full border border-[#EBD6C8] bg-[#FFF0E5] px-4 py-2 text-left text-[12px] font-semibold text-[#783D28] transition-colors hover:bg-[#FFE1D0] disabled:opacity-50"
+                  className="min-h-[44px] flex items-center justify-between rounded-[12px] border border-[#EBD6C8] bg-[#FFF0E5] px-4 py-2 text-left text-[12px] font-semibold text-[#783D28] transition-colors hover:bg-[#FFE1D0] disabled:opacity-50"
                 >
                   <span>{action}</span>
                   <Sparkles className="h-3 w-3 shrink-0 text-[#DF6842]" />
@@ -738,7 +740,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
               {versions.map((v) => (
                 <div
                   key={v.id}
-                  className="flex items-center justify-between rounded-[16px] border border-[#EBD6C8] bg-[#FFF8F3] px-3 py-2 text-[11px]"
+                  className="flex items-center justify-between rounded-[12px] border border-[#EBD6C8] bg-[#FFF8F3] px-3 py-2 text-[11px]"
                 >
                   <div className="truncate pr-2">
                     <div className="truncate font-semibold text-[#30251F]">
@@ -754,7 +756,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                         setCompareVersionId(v.id);
                         setCanvasTab('diff');
                       }}
-                      className="rounded-full bg-[#FFE1D0] px-2.5 py-1 text-[10px] font-semibold text-[#783D28] hover:bg-[#F47F55]/35"
+                      className="rounded-[8px] bg-[#FFE1D0] px-2.5 py-1 text-[10px] font-semibold text-[#783D28] hover:bg-[#F47F55]/35"
                     >
                       Diff
                     </M3RippleButton>
@@ -765,7 +767,7 @@ Return the complete, updated document in clean Markdown with clear headings, tab
                       onClick={() => setDocContent(v.content)}
                       title="Restore this version"
                       ariaLabel={`Restore ${v.label}`}
-                      className="rounded-full border border-[#EBD6C8] bg-[#FFFFFF] p-1.5 text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1]"
+                      className="rounded-[8px] border border-[#EBD6C8] bg-[#FFFFFF] p-1.5 text-[#7A6459] hover:text-[#30251F] hover:bg-[#FCECE1]"
                     >
                       <RotateCcw className="h-3 w-3" />
                     </M3RippleButton>

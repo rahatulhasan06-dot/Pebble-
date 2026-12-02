@@ -130,7 +130,7 @@ export function ReportFlagButton({
         title="Report this response"
         data-report-response-button="true"
         data-pebble-report-btn="true"
-        className={`min-h-[44px] min-w-[44px] ${
+        className={`min-h-[44px] min-w-[44px] rounded-[8px] ${
           size === 'sm' ? 'px-3 py-1.5 text-[12px]' : 'px-3.5 py-2 text-[12px]'
         } inline-flex items-center justify-center gap-1.5 font-medium text-[#7A6459] hover:text-[#A84436] hover:bg-[#FCECE1] transition-colors ${className}`}
       >
@@ -159,7 +159,7 @@ export function ReportFlagButton({
             >
               <div className="px-5 py-4 bg-[#FFF2E9] border-b border-[#EBD6C8] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-[14px] bg-[#FBEAE5] text-[#A84436] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-[12px] bg-[#FBEAE5] text-[#A84436] flex items-center justify-center shrink-0">
                     <Flag className="w-4 h-4" />
                   </div>
                   <div>
@@ -179,7 +179,7 @@ export function ReportFlagButton({
                   tone="warm"
                   onClick={() => setOpen(false)}
                   ariaLabel="Close report dialog"
-                  className="min-h-[44px] min-w-[44px] hover:bg-[#FFE1D0]/60 flex items-center justify-center text-[#7A6459] hover:text-[#30251F]"
+                  className="min-h-[44px] min-w-[44px] rounded-[12px] hover:bg-[#FFE1D0]/60 flex items-center justify-center text-[#7A6459] hover:text-[#30251F]"
                 >
                   <X className="w-4 h-4" />
                 </M3RippleButton>
@@ -192,7 +192,7 @@ export function ReportFlagButton({
                   transition={M3_SPRINGS.expressiveDefaultSpatial}
                   className="p-6 space-y-4"
                 >
-                  <div className="p-4 rounded-[22px] bg-[#E6F4EC] border border-[#2E6F4E]/30 flex items-start gap-3 text-[#2E6F4E]">
+                  <div className="p-4 rounded-[16px] bg-[#E6F4EC] border border-[#2E6F4E]/30 flex items-start gap-3 text-[#2E6F4E]">
                     <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
                     <div className="space-y-1">
                       <div className="font-heading font-bold text-[14px]">
@@ -213,7 +213,7 @@ export function ReportFlagButton({
                         setHiddenDone(true);
                         setOpen(false);
                       }}
-                      className="w-full min-h-[44px] px-4 py-2 bg-[#FFF2E9] hover:bg-[#FFE1D0] border border-[#EBD6C8] text-[#783D28] text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+                      className="w-full min-h-[44px] px-4 py-2 rounded-[12px] bg-[#FFF2E9] hover:bg-[#FFE1D0] border border-[#EBD6C8] text-[#783D28] text-[13px] font-semibold inline-flex items-center justify-center gap-2"
                     >
                       <EyeOff className="w-4 h-4" />
                       <span>
@@ -227,7 +227,7 @@ export function ReportFlagButton({
                       type="button"
                       tone="dark"
                       onClick={() => setOpen(false)}
-                      className="min-h-[44px] px-5 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
+                      className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
                     >
                       Done
                     </M3RippleButton>
@@ -251,17 +251,17 @@ export function ReportFlagButton({
                             key={cat}
                             type="button"
                             onClick={() => setSelectedCategory(cat)}
-                            className={`relative min-h-[44px] px-3.5 py-1.5 text-[12px] font-semibold transition-[border-radius,color] duration-200 cursor-pointer ${
+                            className={`relative min-h-[44px] px-3.5 py-1.5 rounded-[10px] text-[12px] font-semibold transition-colors duration-200 cursor-pointer ${
                               active
-                                ? 'rounded-full text-[#30251F]'
-                                : 'rounded-[14px] bg-[#FFFFFF] border border-[#EBD6C8] text-[#7A6459] hover:bg-[#FCECE1]'
+                                ? 'text-[#30251F]'
+                                : 'bg-[#FFFFFF] border border-[#EBD6C8] text-[#7A6459] hover:bg-[#FCECE1]'
                             }`}
                           >
                             {active && (
                               <motion.span
                                 layoutId={`report-cat-${chipLayoutId}`}
                                 transition={M3_SPRINGS.expressiveFastSpatial}
-                                className="absolute inset-0 rounded-full bg-[#FFE1D0] border border-[#DF6842]/45 shadow-xs"
+                                className="absolute inset-0 rounded-[10px] bg-[#FFE1D0] border border-[#DF6842]/45 shadow-xs"
                                 aria-hidden="true"
                               />
                             )}
@@ -291,12 +291,12 @@ export function ReportFlagButton({
                       value={note}
                       onChange={(e) => setNote(e.target.value.slice(0, 500))}
                       placeholder="Briefly describe the issue (optional)..."
-                      className="w-full p-3.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8] text-[13px] text-[#30251F] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
+                      className="w-full p-3.5 rounded-[14px] bg-[#FFFFFF] border border-[#EBD6C8] text-[13px] text-[#30251F] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
                     />
                   </div>
 
                   {effectiveExcerpt && (
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8] text-[12px] text-[#30251F]">
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#FFFFFF] border border-[#EBD6C8] text-[12px] text-[#30251F]">
                       <span>
                         <strong>Include this response text in the report</strong>{' '}
                         <span className="text-[#7A6459]">
@@ -312,7 +312,7 @@ export function ReportFlagButton({
                     </div>
                   )}
 
-                  <div className="p-3.5 rounded-[18px] bg-[#FCECE1] border border-[#EBD6C8] text-[12px] text-[#783D28] font-medium">
+                  <div className="p-3.5 rounded-[14px] bg-[#FCECE1] border border-[#EBD6C8] text-[12px] text-[#783D28] font-medium">
                     Nothing else is sent: no API keys and no chat history.
                   </div>
 
@@ -323,7 +323,7 @@ export function ReportFlagButton({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={M3_SPRINGS.expressiveFastEffects}
-                        className="p-3.5 rounded-[16px] bg-[#FBEAE5] border border-[#F5C2B8] text-[#A84436] text-[12px] flex items-center gap-2"
+                        className="p-3.5 rounded-[14px] bg-[#FBEAE5] border border-[#F5C2B8] text-[#A84436] text-[12px] flex items-center gap-2"
                       >
                         <AlertCircle className="w-4 h-4 shrink-0" />
                         <span>{errorMsg}</span>
@@ -336,7 +336,7 @@ export function ReportFlagButton({
                       type="button"
                       tone="warm"
                       onClick={() => setOpen(false)}
-                      className="min-h-[44px] px-4 py-2 bg-[#FFFFFF] border border-[#EBD6C8] hover:bg-[#FCECE1] text-[#30251F] text-[13px] font-semibold"
+                      className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#FFFFFF] border border-[#EBD6C8] hover:bg-[#FCECE1] text-[#30251F] text-[13px] font-semibold"
                     >
                       Cancel
                     </M3RippleButton>
@@ -344,7 +344,7 @@ export function ReportFlagButton({
                       type="submit"
                       tone="dark"
                       disabled={isSubmitting}
-                      className="min-h-[44px] px-5 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs disabled:opacity-60"
+                      className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs disabled:opacity-60"
                     >
                       {isSubmitting ? 'Sending...' : 'Send Report'}
                     </M3RippleButton>

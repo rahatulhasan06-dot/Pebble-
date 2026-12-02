@@ -1,6 +1,12 @@
 export type ProviderType = 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'custom';
 
-export type StorageMode = 'encrypted_local' | 'memory_only';
+export type ApiFormat = 'auto' | 'openai' | 'gemini' | 'anthropic';
+
+export type StorageMode =
+  | 'local_unencrypted'
+  | 'encrypted_local'
+  | 'memory_only'
+  | 'server_vault';
 
 export type ConnectionStatus = 'connected' | 'untested' | 'error';
 
@@ -21,10 +27,13 @@ export interface UserModelProfile {
   id: string;
   customName: string;
   provider: ProviderType;
+  apiFormat?: ApiFormat;
   modelId: string;
   endpointUrl: string;
   storageMode: StorageMode;
+  connectionId?: string;
   encryptedKey?: EncryptedKeyPayload;
+  localSecretBundle?: DecryptedSecretBundle;
   maskedKey: string;
   status: ConnectionStatus;
   createdAt: number;

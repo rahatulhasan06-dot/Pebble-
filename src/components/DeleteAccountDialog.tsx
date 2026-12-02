@@ -171,7 +171,7 @@ export function DeleteAccountDialog({
             {/* Header */}
             <div className="px-6 py-4 border-b border-[#EBD6C8] flex items-center justify-between bg-[#FFF2E9]">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-[14px] bg-[#FBEAE5] text-[#A84436] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-[12px] bg-[#FBEAE5] text-[#A84436] flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
@@ -196,7 +196,7 @@ export function DeleteAccountDialog({
                   type="button"
                   tone="warm"
                   onClick={onClose}
-                  className="min-h-[44px] min-w-[44px] text-[#7A6459] hover:bg-[#FCECE1] hover:text-[#30251F] flex items-center justify-center"
+                  className="min-h-[44px] min-w-[44px] rounded-[12px] text-[#7A6459] hover:bg-[#FCECE1] hover:text-[#30251F] flex items-center justify-center"
                   ariaLabel="Close dialog"
                 >
                   <X className="w-4 h-4" />
@@ -213,7 +213,7 @@ export function DeleteAccountDialog({
                   transition={M3_SPRINGS.expressiveDefaultSpatial}
                   className="space-y-4 py-3 text-center"
                 >
-                  <div className="w-12 h-12 rounded-full bg-[#E6F4EC] text-[#2E6F4E] mx-auto flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-[14px] bg-[#E6F4EC] text-[#2E6F4E] mx-auto flex items-center justify-center">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
                   <div className="space-y-1.5">
@@ -228,7 +228,7 @@ export function DeleteAccountDialog({
                   </div>
 
                   {mode === 'account' && !wipeLocalData && !localDataPurgedAfterward && (
-                    <div className="mt-4 p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] text-left space-y-2.5">
+                    <div className="mt-4 p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] text-left space-y-2.5">
                       <p className="text-[13px] text-[#7A6459]">
                         Local chats and vault keys are still saved on this device. If you wish to wipe them now:
                       </p>
@@ -236,7 +236,7 @@ export function DeleteAccountDialog({
                         type="button"
                         tone="warm"
                         onClick={handlePurgeLocalDataAfterward}
-                        className="min-h-[44px] px-4 py-2 bg-[#FBEAE5] text-[#A84436] hover:bg-[#F5C2B8] text-[13px] font-semibold inline-flex items-center gap-1.5"
+                        className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#FBEAE5] text-[#A84436] hover:bg-[#F5C2B8] text-[13px] font-semibold inline-flex items-center gap-1.5"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Erase local data now</span>
@@ -245,7 +245,7 @@ export function DeleteAccountDialog({
                   )}
 
                   {localDataPurgedAfterward && (
-                    <div className="p-3.5 rounded-[18px] bg-[#E6F4EC] text-[#2E6F4E] text-[13px] font-medium">
+                    <div className="p-3.5 rounded-[14px] bg-[#E6F4EC] text-[#2E6F4E] text-[13px] font-medium">
                       ✓ Local device data, IndexedDB stores, and storage caches have been wiped.
                     </div>
                   )}
@@ -255,7 +255,7 @@ export function DeleteAccountDialog({
                       type="button"
                       tone="dark"
                       onClick={onClose}
-                      className="min-h-[44px] w-full px-5 py-2.5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] shadow-xs"
+                      className="min-h-[44px] w-full px-5 py-2.5 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] shadow-xs"
                     >
                       Done
                     </M3RippleButton>
@@ -265,7 +265,7 @@ export function DeleteAccountDialog({
                 <>
                   {/* Disclosure of What is Deleted vs Retained */}
                   <div className="space-y-3">
-                    <div className="p-4 rounded-[22px] bg-[#FBEAE5] border border-[#F5C2B8] space-y-2">
+                    <div className="p-4 rounded-[16px] bg-[#FBEAE5] border border-[#F5C2B8] space-y-2">
                       <div className="flex items-center gap-2 text-[#A84436] font-semibold text-[13px]">
                         <ShieldAlert className="w-4 h-4 shrink-0" />
                         <span>What will be deleted:</span>
@@ -280,7 +280,7 @@ export function DeleteAccountDialog({
                       </ul>
                     </div>
 
-                    <div className="p-4 rounded-[22px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2">
+                    <div className="p-4 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2">
                       <div className="text-[13px] font-semibold text-[#783D28]">
                         What will NOT be deleted:
                       </div>
@@ -304,7 +304,7 @@ export function DeleteAccountDialog({
                             type="button"
                             tone="warm"
                             onClick={onTriggerExport}
-                            className="min-h-[44px] px-3.5 text-[12px] font-semibold text-[#783D28] hover:bg-[#FCECE1] inline-flex items-center gap-1.5"
+                            className="min-h-[44px] px-3.5 rounded-[12px] text-[12px] font-semibold text-[#783D28] hover:bg-[#FCECE1] inline-flex items-center gap-1.5"
                           >
                             <Download className="w-3.5 h-3.5" />
                             <span>Download a backup first</span>
@@ -312,7 +312,7 @@ export function DeleteAccountDialog({
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between gap-3 p-3.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8]">
+                      <div className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#FFFFFF] border border-[#EBD6C8]">
                         <span className="text-[13px] text-[#30251F] font-medium leading-snug">
                           Also erase chats, keys and settings stored on this device
                         </span>
@@ -340,7 +340,7 @@ export function DeleteAccountDialog({
                           onChange={(e) => setDeleteConfirmationText(e.target.value)}
                           placeholder="Type DELETE to confirm"
                           disabled={isProcessing}
-                          className="w-full min-h-[44px] px-4 py-2 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] text-[14px] text-[#30251F] placeholder:text-[#B59D90] focus:outline-none focus:ring-2 focus:ring-[#A84436]"
+                          className="w-full min-h-[44px] px-4 py-2 rounded-[12px] bg-[#FFFFFF] border border-[#EBD6C8] text-[14px] text-[#30251F] placeholder:text-[#B59D90] focus:outline-none focus:ring-2 focus:ring-[#A84436]"
                         />
                       </div>
                     </div>
@@ -355,7 +355,7 @@ export function DeleteAccountDialog({
                         exit={{ opacity: 0, y: -4 }}
                         transition={M3_SPRINGS.expressiveFastEffects}
                         role="alert"
-                        className="p-3.5 rounded-[18px] bg-[#FBEAE5] border border-[#F5C2B8] text-[#A84436] text-[13px]"
+                        className="p-3.5 rounded-[14px] bg-[#FBEAE5] border border-[#F5C2B8] text-[#A84436] text-[13px]"
                       >
                         {errorMessage}
                       </motion.div>
@@ -364,7 +364,7 @@ export function DeleteAccountDialog({
 
                   {/* Progress State */}
                   {isProcessing && (
-                    <div className="p-3.5 rounded-[18px] bg-[#FFF2E9] border border-[#EBD6C8] space-y-2.5">
+                    <div className="p-3.5 rounded-[14px] bg-[#FFF2E9] border border-[#EBD6C8] space-y-2.5">
                       <M3WavyProgress label={progressMessage || 'Processing deletion'} />
                       <div className="text-[#783D28] flex items-center gap-2 text-[13px] font-medium">
                         <M3WavySpinner size="sm" className="shrink-0" />
@@ -380,7 +380,7 @@ export function DeleteAccountDialog({
                       tone="warm"
                       onClick={onClose}
                       disabled={isProcessing}
-                      className="min-h-[44px] px-5 py-2 border border-[#EBD6C8] bg-[#FFFFFF] text-[#7A6459] hover:bg-[#FCECE1] hover:text-[#30251F] text-[14px] font-semibold disabled:opacity-50"
+                      className="min-h-[44px] px-5 py-2 rounded-[12px] border border-[#EBD6C8] bg-[#FFFFFF] text-[#7A6459] hover:bg-[#FCECE1] hover:text-[#30251F] text-[14px] font-semibold disabled:opacity-50"
                     >
                       Cancel
                     </M3RippleButton>
@@ -390,7 +390,7 @@ export function DeleteAccountDialog({
                       tone="light"
                       onClick={handleExecuteDeletion}
                       disabled={!isConfirmed || isProcessing}
-                      className="min-h-[44px] px-5 py-2 bg-[#A84436] hover:bg-[#8F3529] text-[#FFFFFF] font-semibold text-[14px] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-2 shadow-xs"
+                      className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#A84436] hover:bg-[#8F3529] text-[#FFFFFF] font-semibold text-[14px] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-2 shadow-xs"
                     >
                       {isProcessing ? (
                         <>

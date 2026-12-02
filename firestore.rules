@@ -1,0 +1,124 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 & Phase 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint 1: SyncMetaDocument (users/{uid}/vault/sync_meta)
+    function isValidSyncMeta(data, uid) {
+      return data.keys().hasAll(['v', 'uid', 'salt', 'iterations', 'verifierIv', 'verifierCt', 'updatedAt'])
+        && data.keys().hasOnly(['v', 'uid', 'salt', 'iterations', 'verifierIv', 'verifierCt', 'updatedAt'])
+        && data.v == 1
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 160 && data.uid == uid && data.uid == request.auth.uid
+        && data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 256
+        && data.iterations == 600000
+        && data.verifierIv is string && data.verifierIv.size() >= 12 && data.verifierIv.size() <= 128
+        && data.verifierCt is string && data.verifierCt.size() >= 16 && data.verifierCt.size() <= 512
+        && data.updatedAt is int && data.updatedAt > 0;
+    }
+
+    // Validation Blueprint 2: EncryptedProfilesDocument (users/{uid}/vault/encrypted_profiles)
+    function isValidEncryptedProfiles(data, uid) {
+      return data.keys().hasAll(['uid', 'profilesJson', 'activeModelId', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'profilesJson', 'activeModelId', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 160 && data.uid == uid && data.uid == request.auth.uid
+        && data.profilesJson is string && data.profilesJson.size() >= 2 && data.profilesJson.size() <= 450000
+        && data.activeModelId is string && data.activeModelId.size() <= 160
+        && data.updatedAt is int && data.updatedAt > 0;
+    }
+
+    // Validation Blueprint 3: EncryptedThreadEnvelope (users/{uid}/threads/{threadId})
+    function isValidEncryptedThread(data, uid, threadId) {
+      return data.keys().hasAll(['id', 'uid', 'workspaceId', 'v', 'iv', 'ct', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'workspaceId', 'v', 'iv', 'ct', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 160 && data.id == threadId && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 160 && data.uid == uid && data.uid == request.auth.uid
+        && data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 80
+        && data.v == 1
+        && data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 128
+        && data.ct is string && data.ct.size() >= 16 && data.ct.size() <= 900000
+        && data.updatedAt is int && data.updatedAt >= 0;
+    }
+
+    // Validation Blueprint 4: VirtualConnectionMetadata (users/{uid}/connections/{connectionId})
+    function isValidVirtualConnection(data, uid, connectionId) {
+      return data.keys().hasAll(['connectionId', 'uid', 'provider', 'label', 'defaultModel', 'endpointUrl', 'maskedHint', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['connectionId', 'uid', 'provider', 'label', 'defaultModel', 'endpointUrl', 'maskedHint', 'status', 'updatedAt'])
+        && data.connectionId is string && data.connectionId.size() >= 1 && data.connectionId.size() <= 128 && data.connectionId == connectionId && data.connectionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 160 && data.uid == uid && data.uid == request.auth.uid
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 40 && data.provider in ['gemini', 'openai', 'anthropic', 'openrouter', 'custom']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.defaultModel is string && data.defaultModel.size() >= 1 && data.defaultModel.size() <= 160
+        && data.endpointUrl is string && data.endpointUrl.size() >= 8 && data.endpointUrl.size() <= 500
+        && data.maskedHint is string && data.maskedHint.size() >= 4 && data.maskedHint.size() <= 64
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 24 && data.status in ['connected', 'untested', 'error', 'revoked']
+        && data.updatedAt is int && data.updatedAt > 0;
+    }
+
+    // 1. Zero-Knowledge Vault Collection: /users/{uid}/vault/{vaultDocId}
+    match /users/{uid}/vault/{vaultDocId} {
+      allow get: if isOwner(uid) && isValidId(uid) && isValidId(vaultDocId);
+      allow list: if isOwner(uid) && existing().uid == request.auth.uid;
+      allow create: if isOwner(uid) && isValidId(uid) && isValidId(vaultDocId) && (
+        (vaultDocId == 'sync_meta' && isValidSyncMeta(incoming(), uid)) ||
+        (vaultDocId == 'encrypted_profiles' && isValidEncryptedProfiles(incoming(), uid))
+      );
+      allow update: if isOwner(uid) && isValidId(uid) && isValidId(vaultDocId) && (
+        (vaultDocId == 'sync_meta' && isValidSyncMeta(incoming(), uid) && incoming().uid == existing().uid && incoming().diff(existing()).affectedKeys().hasOnly(['salt', 'iterations', 'verifierIv', 'verifierCt', 'updatedAt'])) ||
+        (vaultDocId == 'encrypted_profiles' && isValidEncryptedProfiles(incoming(), uid) && incoming().uid == existing().uid && incoming().diff(existing()).affectedKeys().hasOnly(['profilesJson', 'activeModelId', 'updatedAt']))
+      );
+      allow delete: if isOwner(uid) && isValidId(uid) && isValidId(vaultDocId);
+    }
+
+    // 2. Zero-Knowledge Encrypted Threads Collection: /users/{uid}/threads/{threadId}
+    match /users/{uid}/threads/{threadId} {
+      allow get: if isOwner(uid) && isValidId(uid) && isValidId(threadId);
+      allow list: if isOwner(uid) && existing().uid == request.auth.uid;
+      allow create: if isOwner(uid) && isValidId(uid) && isValidId(threadId) && isValidEncryptedThread(incoming(), uid, threadId);
+      allow update: if isOwner(uid) && isValidId(uid) && isValidId(threadId) && isValidEncryptedThread(incoming(), uid, threadId)
+        && incoming().uid == existing().uid
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceId', 'v', 'iv', 'ct', 'updatedAt']);
+      allow delete: if isOwner(uid) && isValidId(uid) && isValidId(threadId);
+    }
+
+    // 3. Topology 3 Non-Sensitive Virtual Connections Metadata: /users/{uid}/connections/{connectionId}
+    match /users/{uid}/connections/{connectionId} {
+      allow get: if isOwner(uid) && isValidId(uid) && isValidId(connectionId);
+      allow list: if isOwner(uid) && existing().uid == request.auth.uid;
+      allow create: if isOwner(uid) && isValidId(uid) && isValidId(connectionId) && isValidVirtualConnection(incoming(), uid, connectionId);
+      allow update: if isOwner(uid) && isValidId(uid) && isValidId(connectionId) && isValidVirtualConnection(incoming(), uid, connectionId)
+        && incoming().uid == existing().uid
+        && incoming().connectionId == existing().connectionId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'label', 'defaultModel', 'endpointUrl', 'maskedHint', 'status', 'updatedAt']);
+      allow delete: if isOwner(uid) && isValidId(uid) && isValidId(connectionId);
+    }
+  }
+}

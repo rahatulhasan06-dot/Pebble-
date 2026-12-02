@@ -82,7 +82,13 @@
   --ide-ink-secondary: #A1A1AA;
   --ide-ink-muted: #9E9EA8;
 
-  /* Radius & Soft Tonal Elevation */
+  /* Radius & Concentric Border Radius Scale (R_inner = max(4px, R_outer - P)) */
+  --radius-outer: 28px;
+  --radius-card: 24px;
+  --radius-popover: 20px;
+  --radius-panel: 16px;
+  --radius-inner: 12px;
+  --radius-leaf: 8px;
   --radius-sm: 12px;
   --radius-md: 16px;
   --radius-lg: 20px;
@@ -160,9 +166,8 @@
   }
 }
 
-/* Material 3 Expressive Shape-Morphing Interactive Classes */
+/* Material 3 Expressive Concentric Shape-Morphing Interactive Classes */
 .m3-morph-pill {
-  border-radius: 9999px;
   transition:
     transform 200ms var(--ease-m3-expressive-spatial),
     border-radius 220ms var(--ease-m3-expressive-spatial),
@@ -172,13 +177,16 @@
     box-shadow 200ms var(--ease-m3-expressive-standard);
 }
 
+.m3-morph-pill:not([class*="rounded-"]) {
+  border-radius: var(--radius-inner);
+}
+
 .m3-morph-pill:not(:disabled):active {
-  border-radius: 14px;
+  border-radius: 10px;
   transform: scale(0.965);
 }
 
 .m3-fab {
-  border-radius: 20px;
   transition:
     transform 240ms var(--ease-m3-expressive-spatial),
     border-radius 240ms var(--ease-m3-expressive-spatial),
@@ -186,13 +194,16 @@
     box-shadow 220ms var(--ease-m3-expressive-standard);
 }
 
+.m3-fab:not([class*="rounded-"]) {
+  border-radius: 16px;
+}
+
 .m3-fab:not(:disabled):hover {
-  border-radius: 26px;
   transform: translateY(-1.5px) scale(1.015);
 }
 
 .m3-fab:not(:disabled):active {
-  border-radius: 14px;
+  border-radius: 12px;
   transform: translateY(0) scale(0.955);
 }
 

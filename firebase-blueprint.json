@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "SyncMetaDocument": {
+      "title": "SyncMetaDocument",
+      "description": "Zero-knowledge PBKDF2-SHA256 salt and AES-256-GCM verifier metadata stored at users/{uid}/vault/sync_meta.",
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "description": "Envelope schema version (must be 1)."
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the document owner."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 256,
+          "description": "Base64-encoded 16-byte random PBKDF2 salt."
+        },
+        "iterations": {
+          "type": "integer",
+          "description": "PBKDF2 iteration count (600000)."
+        },
+        "verifierIv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 128,
+          "description": "Base64-encoded 12-byte AES-GCM initialization vector for passphrase verification."
+        },
+        "verifierCt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512,
+          "description": "Base64-encoded AES-GCM verifier ciphertext."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds."
+        }
+      },
+      "required": ["v", "uid", "salt", "iterations", "verifierIv", "verifierCt", "updatedAt"]
+    },
+    "EncryptedProfilesDocument": {
+      "title": "EncryptedProfilesDocument",
+      "description": "Zero-knowledge encrypted BYOK model profiles stored at users/{uid}/vault/encrypted_profiles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the document owner."
+        },
+        "profilesJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 450000,
+          "description": "Serialized JSON array of zero-knowledge encrypted model profiles."
+        },
+        "activeModelId": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Currently active model profile identifier."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds."
+        }
+      },
+      "required": ["uid", "profilesJson", "activeModelId", "updatedAt"]
+    },
+    "EncryptedThreadEnvelope": {
+      "title": "EncryptedThreadEnvelope",
+      "description": "Zero-knowledge AES-256-GCM encrypted conversation thread envelope with AAD binding uid:id:workspaceId.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Sanitized thread document ID."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the thread owner."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Workspace identifier bound into AES-GCM AAD."
+        },
+        "v": {
+          "type": "integer",
+          "description": "Encryption envelope schema version (1)."
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 128,
+          "description": "Base64-encoded 12-byte AES-GCM initialization vector."
+        },
+        "ct": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 900000,
+          "description": "Base64-encoded AES-256-GCM ciphertext and authentication tag."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Clamped epoch timestamp in milliseconds."
+        }
+      },
+      "required": ["id", "uid", "workspaceId", "v", "iv", "ct", "updatedAt"]
+    },
+    "VirtualConnectionMetadata": {
+      "title": "VirtualConnectionMetadata",
+      "description": "Topology 3 non-sensitive virtual key connection metadata synchronized across devices at users/{uid}/connections/{connectionId}.",
+      "type": "object",
+      "properties": {
+        "connectionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Opaque server-vault connection identifier (e.g. conn_...)."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the connection owner."
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "enum": ["gemini", "openai", "anthropic", "openrouter", "custom"],
+          "description": "Provider identifier."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User-assigned display label for the connection."
+        },
+        "defaultModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Default model ID associated with this virtual connection."
+        },
+        "endpointUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500,
+          "description": "Configured HTTPS endpoint URL."
+        },
+        "maskedHint": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "Non-reversible masked prefix/suffix hint (never contains raw key)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["connected", "untested", "error", "revoked"],
+          "maxLength": 24,
+          "description": "Current connection validation state."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch timestamp in milliseconds."
+        }
+      },
+      "required": [
+        "connectionId",
+        "uid",
+        "provider",
+        "label",
+        "defaultModel",
+        "endpointUrl",
+        "maskedHint",
+        "status",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}/vault/sync_meta": {
+      "schema": { "$ref": "SyncMetaDocument" },
+      "description": "Zero-knowledge PBKDF2 salt and AES-GCM verifier document for the signed-in user."
+    },
+    "/users/{uid}/vault/encrypted_profiles": {
+      "schema": { "$ref": "EncryptedProfilesDocument" },
+      "description": "Zero-knowledge AES-256-GCM encrypted model profiles for the signed-in user."
+    },
+    "/users/{uid}/threads/{threadId}": {
+      "schema": { "$ref": "EncryptedThreadEnvelope" },
+      "description": "Zero-knowledge AES-256-GCM encrypted conversation thread envelopes for the signed-in user."
+    },
+    "/users/{uid}/connections/{connectionId}": {
+      "schema": { "$ref": "VirtualConnectionMetadata" },
+      "description": "Topology 3 non-sensitive virtual key connection metadata records for the signed-in user."
+    }
+  }
+}

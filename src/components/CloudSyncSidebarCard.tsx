@@ -125,15 +125,15 @@ export function CloudSyncSidebarCard({
         label="cloud sync status"
         className="p-3.5 pt-2 bg-[#FFF2E9] min-w-[280px]"
       >
-        <div className="p-3.5 rounded-[24px] bg-[#FCECE1] border border-[#EBD6C8] space-y-3">
+        <div className="p-3 rounded-[24px] bg-[#FCECE1] border border-[#EBD6C8] space-y-3">
           <div className="flex items-center gap-2.5">
-            <Skeleton w="w-9" h="h-9" radius={14} tone="warm" />
+            <Skeleton w="w-9" h="h-9" radius={12} tone="warm" />
             <div className="flex-1 min-w-0 space-y-1.5">
               <Skeleton w="w-24" h="h-3.5" radius={6} tone="warm" />
               <Skeleton w="w-40" h="h-2.5" radius={6} tone="warm" />
             </div>
           </div>
-          <Skeleton w="w-full" h="h-[44px]" radius={22} tone="warm" />
+          <Skeleton w="w-full" h="h-[44px]" radius={12} tone="warm" />
         </div>
       </SkeletonRegion>
     );
@@ -166,12 +166,12 @@ export function CloudSyncSidebarCard({
 
     return (
       <div className="p-3.5 pt-2 bg-[#FFF2E9] min-w-[280px]">
-        <div className="p-3.5 rounded-[24px] bg-[#FCECE1] border border-[#EBD6C8] space-y-3 relative">
+        <div className="p-3 rounded-[24px] bg-[#FCECE1] border border-[#EBD6C8] space-y-3 relative">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <M3ExpressiveShapeBadge
                 isActive={syncChatsEnabled && isSyncUnlocked}
-                className="w-9 h-9 bg-[#FFE1D0] text-[#783D28] font-heading font-extrabold text-[14px]"
+                className="w-9 h-9 rounded-[12px] bg-[#FFE1D0] text-[#783D28] font-heading font-extrabold text-[14px]"
               >
                 {initialLetter}
               </M3ExpressiveShapeBadge>
@@ -193,7 +193,7 @@ export function CloudSyncSidebarCard({
               <M3RippleButton
                 tone="warm"
                 onClick={() => setMenuOpen((v) => !v)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#783D28] hover:bg-[#FFE1D0] transition-colors"
+                className="min-w-[40px] min-h-[40px] rounded-[12px] flex items-center justify-center text-[#783D28] hover:bg-[#FFE1D0] transition-colors"
                 ariaLabel="Cloud sync options"
               >
                 <MoreVertical className="w-4 h-4" />
@@ -207,7 +207,7 @@ export function CloudSyncSidebarCard({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.94 }}
                     transition={M3_SPRINGS.expressiveFastSpatial}
-                    className="absolute right-0 bottom-full mb-2 w-56 rounded-[24px] bg-[#FFFFFF] border border-[#EBD6C8] shadow-[0_14px_34px_rgba(48,37,31,0.14)] p-1.5 z-50 text-[13px] space-y-0.5 origin-bottom-right"
+                    className="absolute right-0 bottom-full mb-2 w-56 rounded-[20px] bg-[#FFFFFF] border border-[#EBD6C8] shadow-[0_14px_34px_rgba(48,37,31,0.14)] p-1.5 z-50 text-[13px] space-y-0.5 origin-bottom-right"
                   >
                     <button
                       type="button"
@@ -219,7 +219,7 @@ export function CloudSyncSidebarCard({
                           );
                         }
                       }}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
                     >
                       <Shield className="w-3.5 h-3.5 text-[#DF6842]" />
                       <span>Privacy &amp; AI consent</span>
@@ -235,7 +235,7 @@ export function CloudSyncSidebarCard({
                           );
                         }
                       }}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#2E6F4E]" />
                       <span>Security Audit</span>
@@ -244,7 +244,7 @@ export function CloudSyncSidebarCard({
                     <Link
                       href="/privacy"
                       onClick={() => setMenuOpen(false)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors"
                     >
                       <Shield className="w-3.5 h-3.5 text-[#7A6459]" />
                       <span>Privacy Policy</span>
@@ -253,7 +253,7 @@ export function CloudSyncSidebarCard({
                     <Link
                       href="/terms"
                       onClick={() => setMenuOpen(false)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#7A6459]" />
                       <span>Terms of Service</span>
@@ -262,7 +262,7 @@ export function CloudSyncSidebarCard({
                     <Link
                       href="/account/delete"
                       onClick={() => setMenuOpen(false)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#30251F] hover:bg-[#FFF0E5] flex items-center gap-2.5 font-medium transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5 text-[#7A6459]" />
                       <span>Account Deletion Page</span>
@@ -276,7 +276,7 @@ export function CloudSyncSidebarCard({
                         setMenuOpen(false);
                         onOpenDeleteCloudData?.();
                       }}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#A84436] hover:bg-[#FBEAE5] flex items-center gap-2.5 font-medium cursor-pointer"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#A84436] hover:bg-[#FBEAE5] flex items-center gap-2.5 font-medium cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5 text-[#A84436]" />
                       <span>Delete cloud data</span>
@@ -288,7 +288,7 @@ export function CloudSyncSidebarCard({
                         setMenuOpen(false);
                         onOpenDeleteAccount?.();
                       }}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-[16px] text-left text-[#A84436] hover:bg-[#FBEAE5] flex items-center gap-2.5 font-medium cursor-pointer"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-[14px] text-left text-[#A84436] hover:bg-[#FBEAE5] flex items-center gap-2.5 font-medium cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5 text-[#A84436]" />
                       <span>Delete account</span>
@@ -299,9 +299,9 @@ export function CloudSyncSidebarCard({
             </div>
           </div>
 
-          {/* M3 Expressive Toggle 1: Sync chats */}
+          {/* M3 Expressive Toggle 1: Sync chats (outer 24px - 12px = 12px inner) */}
           <div className="pt-1 border-t border-[#EBD6C8] space-y-2">
-            <div className="flex items-center justify-between gap-2 min-h-[46px] px-3 py-1.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8]">
+            <div className="flex items-center justify-between gap-2 min-h-[46px] px-3 py-1.5 rounded-[12px] bg-[#FFFFFF] border border-[#EBD6C8]">
               <span className="text-[13px] font-semibold text-[#30251F]">
                 Sync chats
               </span>
@@ -319,7 +319,7 @@ export function CloudSyncSidebarCard({
             >
               <div className="pebble-disclosure-inner">
                 <div className="pt-0.5">
-                  <div className="flex items-start justify-between gap-2 min-h-[46px] px-3 py-2 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8]">
+                  <div className="flex items-start justify-between gap-2 min-h-[46px] px-3 py-2 rounded-[12px] bg-[#FFFFFF] border border-[#EBD6C8]">
                     <span className="text-[12px] text-[#30251F] leading-snug">
                       <strong className="block font-semibold">
                         Also sync my encrypted API keys
@@ -345,7 +345,7 @@ export function CloudSyncSidebarCard({
           {undecryptableCount > 0 && (
             <div
               role="status"
-              className="p-2.5 rounded-[16px] bg-[#FFF8F3] border border-[#DF6842] text-[12px] text-[#783D28]"
+              className="p-2.5 rounded-[12px] bg-[#FFF8F3] border border-[#DF6842] text-[12px] text-[#783D28]"
             >
               {undecryptableCount}{' '}
               {undecryptableCount === 1 ? 'thread could' : 'threads could'} not be
@@ -358,7 +358,7 @@ export function CloudSyncSidebarCard({
           {syncError && (
             <div
               role="alert"
-              className="p-2.5 rounded-[16px] bg-[#FBEAE5] border border-[#F5C2B8] text-[12px] text-[#A84436] flex items-start gap-1.5"
+              className="p-2.5 rounded-[12px] bg-[#FBEAE5] border border-[#F5C2B8] text-[12px] text-[#A84436] flex items-start gap-1.5"
             >
               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span className="leading-tight">{syncError}</span>
@@ -374,7 +374,7 @@ export function CloudSyncSidebarCard({
               <M3RippleButton
                 tone="dark"
                 onClick={onUnlockSync}
-                className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[13px] flex items-center justify-center gap-1.5"
+                className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[13px] flex items-center justify-center gap-1.5"
               >
                 <Unlock className="w-3.5 h-3.5" />
                 <span>Unlock to sync</span>
@@ -385,7 +385,7 @@ export function CloudSyncSidebarCard({
                   tone="warm"
                   onClick={onSyncNow}
                   disabled={syncState === 'syncing'}
-                  className="flex-1 min-h-[44px] px-3 py-2 bg-[#FFFFFF] hover:bg-[#FFF8F3] border border-[#EBD6C8] text-[#30251F] font-semibold text-[12px] flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  className="flex-1 min-h-[44px] px-3 py-2 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FFF8F3] border border-[#EBD6C8] text-[#30251F] font-semibold text-[12px] flex items-center justify-center gap-1.5 disabled:opacity-60"
                   ariaLabel="Sync now"
                 >
                   {syncState === 'syncing' ? (
@@ -399,7 +399,7 @@ export function CloudSyncSidebarCard({
                 <M3RippleButton
                   tone="warm"
                   onClick={onLockSync}
-                  className="min-h-[44px] px-3 py-2 bg-[#FFFFFF] hover:bg-[#FFF8F3] border border-[#EBD6C8] text-[#30251F] font-semibold text-[12px] flex items-center justify-center gap-1"
+                  className="min-h-[44px] px-3 py-2 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FFF8F3] border border-[#EBD6C8] text-[#30251F] font-semibold text-[12px] flex items-center justify-center gap-1"
                   ariaLabel="Lock cloud sync key in memory"
                   title="Lock sync passphrase in memory"
                 >
@@ -412,7 +412,7 @@ export function CloudSyncSidebarCard({
             <M3RippleButton
               tone="warm"
               onClick={onSignOut}
-              className="min-h-[44px] px-3 py-2 bg-[#FFFFFF]/80 hover:bg-[#FBEAE5] border border-[#EBD6C8] hover:border-[#F5C2B8] text-[#6E584E] hover:text-[#A84436] font-semibold text-[12px] flex items-center justify-center gap-1"
+              className="min-h-[44px] px-3 py-2 rounded-[12px] bg-[#FFFFFF]/80 hover:bg-[#FBEAE5] border border-[#EBD6C8] hover:border-[#F5C2B8] text-[#6E584E] hover:text-[#A84436] font-semibold text-[12px] flex items-center justify-center gap-1"
               ariaLabel="Sign out of cloud sync"
               title="Sign out of cloud sync (keeps local data on device)"
             >
@@ -425,15 +425,15 @@ export function CloudSyncSidebarCard({
     );
   }
 
-  // Signed-Out State
+  // Signed-Out State (outer 24px - 12px = 12px inner)
   const keyLabel = encryptedProfileCount === 1 ? 'key' : 'keys';
   const chatLabel = threadCount === 1 ? 'chat' : 'chats';
 
   return (
     <div className="p-3.5 pt-2 bg-[#FFF2E9] min-w-[280px]">
-      <div className="p-3.5 rounded-[24px] bg-[#FCECE1] border border-[#EBD6C8] space-y-3">
+      <div className="p-3 rounded-[24px] bg-[#FCECE1] border border-[#EBD6C8] space-y-3">
         <div className="flex items-center gap-2.5">
-          <M3ExpressiveShapeBadge className="w-9 h-9 bg-[#FFE1D0] text-[#783D28]">
+          <M3ExpressiveShapeBadge className="w-9 h-9 rounded-[12px] bg-[#FFE1D0] text-[#783D28]">
             <Cloud className="w-4 h-4" />
           </M3ExpressiveShapeBadge>
           <div className="min-w-0 flex-1">
@@ -450,7 +450,7 @@ export function CloudSyncSidebarCard({
         {syncError && (
           <div
             role="alert"
-            className="p-2.5 rounded-[16px] bg-[#FBEAE5] border border-[#F5C2B8] text-[12px] text-[#A84436] flex items-start gap-1.5"
+            className="p-2.5 rounded-[12px] bg-[#FBEAE5] border border-[#F5C2B8] text-[12px] text-[#A84436] flex items-start gap-1.5"
           >
             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span className="leading-tight">{syncError}</span>
@@ -461,7 +461,7 @@ export function CloudSyncSidebarCard({
           tone="warm"
           onClick={onSignIn}
           disabled={syncState === 'syncing'}
-          className="w-full min-h-[44px] px-4 py-2.5 bg-[#FFFFFF] hover:bg-[#FFF8F3] border border-[#EBD6C8] text-[#30251F] font-semibold text-[13px] flex items-center justify-center gap-2 disabled:opacity-60 shadow-[0_1px_4px_rgba(48,37,31,0.04)]"
+          className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FFF8F3] border border-[#EBD6C8] text-[#30251F] font-semibold text-[13px] flex items-center justify-center gap-2 disabled:opacity-60 shadow-[0_1px_4px_rgba(48,37,31,0.04)]"
         >
           <LogIn className="w-4 h-4 text-[#783D28]" />
           <span>
@@ -481,7 +481,7 @@ export function CloudSyncSidebarCard({
                 );
               }
             }}
-            className="w-full min-h-[44px] px-3.5 py-1.5 bg-[#FFF8F3]/85 hover:bg-[#FFFFFF] border border-[#EBD6C8] text-[12px] font-semibold text-[#783D28] flex items-center justify-center gap-1.5"
+            className="w-full min-h-[44px] px-3.5 py-1.5 rounded-[12px] bg-[#FFF8F3]/85 hover:bg-[#FFFFFF] border border-[#EBD6C8] text-[12px] font-semibold text-[#783D28] flex items-center justify-center gap-1.5"
           >
             <Shield className="w-3.5 h-3.5 text-[#DF6842]" />
             <span>Privacy &amp; AI consent</span>

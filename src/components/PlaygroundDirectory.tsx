@@ -70,7 +70,7 @@ function ExpressiveWorkspaceCard({
       onFocus={() => prefetchWorkspaceChunk(ws.id)}
       onTouchStart={() => prefetchWorkspaceChunk(ws.id)}
       onClick={() => onSelectWorkspace(ws.id)}
-      className={`relative overflow-hidden group text-left rounded-[28px] p-6 border cursor-pointer flex flex-col justify-between min-h-[208px] focus-visible:outline-2 focus-visible:outline-[#DF6842] focus-visible:outline-offset-2 transition-colors ${
+      className={`relative overflow-hidden group text-left rounded-[28px] p-5 border cursor-pointer flex flex-col justify-between min-h-[208px] focus-visible:outline-2 focus-visible:outline-[#DF6842] focus-visible:outline-offset-2 transition-colors ${
         isSelected
           ? 'bg-[#FFF0E5] border-[#DF6842] ring-1 ring-[#DF6842]/60 shadow-[0_6px_22px_rgba(223,104,66,0.12)]'
           : 'bg-[#FFFFFF] border-[#EBD6C8] hover:bg-[#FFFBF8] hover:border-[#F47F55] shadow-[0_2px_10px_rgba(48,37,31,0.03)] hover:shadow-[0_10px_28px_rgba(48,37,31,0.08)]'
@@ -82,7 +82,7 @@ function ExpressiveWorkspaceCard({
         <div className="flex items-start justify-between gap-3">
           <M3ExpressiveShapeBadge
             isActive={isSelected}
-            className={`w-12 h-12 ${
+            className={`w-12 h-12 rounded-[12px] ${
               isSelected
                 ? 'bg-[#FFE1D0] text-[#783D28]'
                 : 'bg-[#F6E2D4] group-hover:bg-[#FFE1D0] text-[#783D28]'
@@ -94,7 +94,7 @@ function ExpressiveWorkspaceCard({
             />
           </M3ExpressiveShapeBadge>
 
-          <span className="w-10 h-10 rounded-full bg-[#FFF2E9] group-hover:bg-[#F47F55] flex items-center justify-center text-[#783D28] group-hover:text-[#30251F] transition-all duration-200 group-hover:scale-105">
+          <span className="w-10 h-10 rounded-[12px] bg-[#FFF2E9] group-hover:bg-[#F47F55] flex items-center justify-center text-[#783D28] group-hover:text-[#30251F] transition-all duration-200 group-hover:scale-105">
             <ArrowUpRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </span>
         </div>
@@ -185,7 +185,7 @@ export function PlaygroundDirectory({
               </p>
             </div>
 
-            {/* M3 Expressive Pill Search Bar */}
+            {/* M3 Expressive Concentric Search Bar (outer 14px - 4px inset = 10px clear button) */}
             <div className="relative w-full md:w-80 shrink-0">
               <Search className="w-4 h-4 text-[#783D28] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -193,7 +193,7 @@ export function PlaygroundDirectory({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search studios..."
-                className="w-full min-h-[46px] pl-11 pr-10 py-2.5 rounded-full bg-[#FFFFFF] border border-[#EBD6C8] text-[14px] text-[#30251F] placeholder:text-[#7A6459] focus:outline-none focus:border-[#DF6842] focus:ring-2 focus:ring-[#F47F55]/25 shadow-[0_2px_8px_rgba(48,37,31,0.03)] transition-all"
+                className="w-full min-h-[46px] pl-11 pr-10 py-2.5 rounded-[14px] bg-[#FFFFFF] border border-[#EBD6C8] text-[14px] text-[#30251F] placeholder:text-[#7A6459] focus:outline-none focus:border-[#DF6842] focus:ring-2 focus:ring-[#F47F55]/25 shadow-[0_2px_8px_rgba(48,37,31,0.03)] transition-all"
                 aria-label="Search Playground workspaces"
               />
               {searchQuery && (
@@ -201,7 +201,7 @@ export function PlaygroundDirectory({
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear workspace search"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[#7A6459] hover:bg-[#FFF0E5] hover:text-[#30251F]"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-[10px] flex items-center justify-center text-[#7A6459] hover:bg-[#FFF0E5] hover:text-[#30251F]"
                 >
                   <X className="w-4 h-4" />
                 </button>

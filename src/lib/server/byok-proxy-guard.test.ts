@@ -4,6 +4,9 @@ import {
   validateByokProxyTarget,
   validateByokProxyMethod,
   sanitizeProxyForwardHeaders,
+  validateUniversalHttpsTarget,
+  isPrivateOrReservedIp,
+  sanitizeUniversalForwardHeaders,
   validateOAuthOrigin,
   OAuthStateStore,
   createPerRequestCsp,
@@ -143,4 +146,77 @@ test('rate limiter unit probe enforces limit=8 and restores slot capacity on rel
   assert.equal(probe.allowedCount, 8);
   assert.equal(probe.ninthBlocked, true);
   assert.equal(probe.restoredAfterRelease, true);
+});
+
+test('validateUniversalHttpsTarget allows any public HTTPS AI API while blocking private/non-HTTPS/query-key targets', () => {
+  const allowed = [
+    'https://api.deepseek.com/v1/chat/completions',
+    'https://api.groq.com/openai/v1/models',
+    'https://api.mistral.ai/v1/chat/completions',
+    'https://generativelanguage.googleapis.com/v1beta/models',
+    'https://my-litellm.example.com/v1/chat/completions',
+  ];
+  for (const url of allowed) {
+    const res = validateUniversalHttpsTarget(url);
+    assert.equal(res.allowed, true, `Expected ${url} to be allowed`);
+    assert.equal(res.status, 200);
+  }
+
+  const blocked403 = [
+    'http://api.deepseek.com/v1/chat/completions',
+    'http://127.0.0.1:11434/v1/models',
+    'https://localhost/v1/models',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://10.0.0.5/v1/chat/completions',
+    'https://internal-service/v1',
+    'https://user:pass@api.deepseek.com/v1',
+  ];
+  for (const url of blocked403) {
+    const res = validateUniversalHttpsTarget(url);
+    assert.equal(res.allowed, false, `Expected ${url} to be blocked`);
+    assert.equal(res.status, 403);
+  }
+
+  const queryKeyRes = validateUniversalHttpsTarget(
+    'https://api.deepseek.com/v1/models?api_key=sk-leak'
+  );
+  assert.equal(queryKeyRes.allowed, false);
+  assert.equal(queryKeyRes.status, 400);
+});
+
+test('isPrivateOrReservedIp blocks loopback, RFC1918, metadata, CGNAT, and mapped IPv6 while allowing public IPs', () => {
+  assert.equal(isPrivateOrReservedIp('127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('10.1.2.3'), true);
+  assert.equal(isPrivateOrReservedIp('172.16.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('192.168.1.1'), true);
+  assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
+  assert.equal(isPrivateOrReservedIp('100.64.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('::1'), true);
+  assert.equal(isPrivateOrReservedIp('::ffff:127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('fe80::1'), true);
+  assert.equal(isPrivateOrReservedIp('fc00::1'), true);
+
+  assert.equal(isPrivateOrReservedIp('8.8.8.8'), false);
+  assert.equal(isPrivateOrReservedIp('1.1.1.1'), false);
+  assert.equal(isPrivateOrReservedIp('2606:4700:4700::1111'), false);
+});
+
+test('sanitizeUniversalForwardHeaders allows custom API headers while stripping Cookie, Host, X-Forwarded-*, and CRLF', () => {
+  const { headers } = sanitizeUniversalForwardHeaders({
+    Authorization: 'Bearer sk-custom',
+    'X-Custom-Tenant': 'org-42',
+    'HTTP-Referer': 'https://pebble.app',
+    Cookie: 'secret=1',
+    Host: 'evil.example',
+    'X-Forwarded-For': '127.0.0.1',
+    'X-Injected': 'good\r\nEvil: bad',
+  });
+
+  assert.equal(headers.Authorization, 'Bearer sk-custom');
+  assert.equal(headers['X-Custom-Tenant'], 'org-42');
+  assert.equal(headers['HTTP-Referer'], 'https://pebble.app');
+  assert.equal('Cookie' in headers, false);
+  assert.equal('Host' in headers, false);
+  assert.equal('X-Forwarded-For' in headers, false);
+  assert.equal('X-Injected' in headers, false);
 });

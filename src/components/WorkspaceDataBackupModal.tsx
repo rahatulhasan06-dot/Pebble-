@@ -360,7 +360,7 @@ export function WorkspaceDataBackupModal({
             {/* Header */}
             <div className="px-6 py-5 bg-[#FFF2E9] border-b border-[#EBD6C8] flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[16px] bg-[#FFE1D0] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-[14px] bg-[#FFE1D0] flex items-center justify-center">
                   <HardDrive className="w-5 h-5 text-[#783D28]" />
                 </div>
                 <div>
@@ -379,7 +379,7 @@ export function WorkspaceDataBackupModal({
                 type="button"
                 tone="warm"
                 onClick={onClose}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#6E584E] hover:text-[#30251F] hover:bg-[#FCECE1]"
+                className="min-h-[44px] min-w-[44px] rounded-[12px] flex items-center justify-center text-[#6E584E] hover:text-[#30251F] hover:bg-[#FCECE1]"
                 aria-label="Close Data Management Modal"
               >
                 <X className="w-5 h-5" />
@@ -390,7 +390,7 @@ export function WorkspaceDataBackupModal({
               {isBusy && <M3WavyProgress label="Processing workspace data" />}
               {statusBanner && (
                 <div
-                  className={`p-3.5 rounded-[18px] flex items-center gap-2.5 text-[13px] font-medium ${
+                  className={`p-3.5 rounded-[14px] flex items-center gap-2.5 text-[13px] font-medium ${
                     statusBanner.ok
                       ? 'bg-[#E6F4EC] text-[#2E6F4E]'
                       : 'bg-[#FBEAE5] text-[#A84436]'
@@ -406,7 +406,7 @@ export function WorkspaceDataBackupModal({
               )}
 
               {/* Optional Toggle: "Encrypt workspace data" */}
-              <div className="p-5 rounded-[24px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
+              <div className="p-4 sm:p-5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {encryptionStatus.enabled ? (
@@ -419,7 +419,7 @@ export function WorkspaceDataBackupModal({
                 </h3>
               </div>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                className={`px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold ${
                   encryptionStatus.enabled
                     ? encryptionStatus.unlocked
                       ? 'bg-[#E6F4EC] text-[#2E6F4E]'
@@ -453,14 +453,14 @@ export function WorkspaceDataBackupModal({
                       setWorkspacePassphraseInput(e.target.value)
                     }
                     placeholder="Enter separate workspace passphrase (12+ chars)..."
-                    className="flex-1 min-h-[44px] px-3.5 rounded-[12px] bg-[#FFF8F3] border border-[#F0DED2] text-[13px] text-[#30251F]"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-[10px] bg-[#FFF8F3] border border-[#F0DED2] text-[13px] text-[#30251F]"
                   />
                   <M3RippleButton
                     type="button"
                     tone="dark"
                     disabled={isBusy || workspacePassphraseInput.length < 12}
                     onClick={handleEnableEncryption}
-                    className="min-h-[44px] px-5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold disabled:opacity-50 shadow-xs whitespace-nowrap"
+                    className="min-h-[44px] px-5 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold disabled:opacity-50 shadow-xs whitespace-nowrap"
                   >
                     Enable Workspace Encryption
                   </M3RippleButton>
@@ -482,14 +482,14 @@ export function WorkspaceDataBackupModal({
                       setWorkspacePassphraseInput(e.target.value)
                     }
                     placeholder="Enter workspace passphrase to unlock..."
-                    className="flex-1 min-h-[44px] px-3.5 rounded-[14px] bg-[#FFF8F3] border border-[#EBD6C8] text-[13px] text-[#30251F]"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-[10px] bg-[#FFF8F3] border border-[#EBD6C8] text-[13px] text-[#30251F]"
                   />
                   <M3RippleButton
                     type="button"
                     tone="dark"
                     disabled={isBusy}
                     onClick={handleUnlockEncryption}
-                    className="min-h-[44px] px-5 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
+                    className="min-h-[44px] px-5 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
                   >
                     Unlock workspace data
                   </M3RippleButton>
@@ -508,7 +508,7 @@ export function WorkspaceDataBackupModal({
                       lockWorkspaceEncryptionInMemory();
                       setEncryptionStatus(getWorkspaceEncryptionStatus());
                     }}
-                    className="min-h-[44px] px-4 py-1.5 bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold"
+                    className="min-h-[44px] px-4 py-1.5 rounded-[10px] bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold"
                   >
                     Lock Workspace Data Now
                   </M3RippleButton>
@@ -516,7 +516,7 @@ export function WorkspaceDataBackupModal({
                     type="button"
                     tone="warm"
                     onClick={handleDisableEncryption}
-                    className="min-h-[44px] px-4 py-1.5 bg-[#FBEAE5] hover:bg-[#f5d8cf] text-[#A84436] text-[12px] font-semibold"
+                    className="min-h-[44px] px-4 py-1.5 rounded-[10px] bg-[#FBEAE5] hover:bg-[#f5d8cf] text-[#A84436] text-[12px] font-semibold"
                   >
                     Disable Encryption
                   </M3RippleButton>
@@ -526,7 +526,7 @@ export function WorkspaceDataBackupModal({
           </div>
 
           {/* Media Assets Blob Quota Usage Meter (100MB per item / 500MB total) */}
-          <div className="p-5 rounded-[24px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2.5">
+          <div className="p-4 sm:p-5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Film className="w-4 h-4 text-[#DF6842]" />
@@ -547,7 +547,7 @@ export function WorkspaceDataBackupModal({
                   tone="warm"
                   disabled={isBusy || mediaQuota.count === 0}
                   onClick={handleClearMediaBlobs}
-                  className="min-h-[44px] px-3.5 py-1 bg-[#FBEAE5] hover:bg-[#f5d8cf] text-[#A84436] text-[12px] font-semibold disabled:opacity-40"
+                  className="min-h-[44px] px-3.5 py-1 rounded-[10px] bg-[#FBEAE5] hover:bg-[#f5d8cf] text-[#A84436] text-[12px] font-semibold disabled:opacity-40"
                 >
                   Clear Media Blobs
                 </M3RippleButton>
@@ -558,7 +558,7 @@ export function WorkspaceDataBackupModal({
                 <Skeleton w="w-full" h="h-2.5" radius="pill" />
               </SkeletonRegion>
             ) : (
-              <div className="w-full h-2.5 rounded-full bg-[#F3E6DE] overflow-hidden">
+              <div className="w-full h-2.5 rounded-[6px] bg-[#F3E6DE] overflow-hidden">
                 <div
                   className="h-full bg-[#F47F55] transition-all"
                   style={{ width: `${Math.max(2, quotaPct)}%` }}
@@ -575,7 +575,7 @@ export function WorkspaceDataBackupModal({
 
           {/* Export / Import Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-5 rounded-[24px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
+            <div className="p-4 sm:p-5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
               <div className="flex items-center gap-2 text-[14px] font-heading font-bold text-[#30251F]">
                 <Download className="w-4 h-4 text-[#DF6842]" />
                 <span>Export Workspace Bundle (.json)</span>
@@ -585,7 +585,7 @@ export function WorkspaceDataBackupModal({
                 datasets, documents, and prompt library. Media blobs and API
                 keys are excluded by default.
               </p>
-              <div className="flex items-center justify-between gap-3 p-3 rounded-[16px] bg-[#FFF8F3] border border-[#EBD6C8] text-[12px] text-[#30251F]">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-[10px] bg-[#FFF8F3] border border-[#EBD6C8] text-[12px] text-[#30251F]">
                 <span>
                   I understand chats and files may contain secrets I pasted
                 </span>
@@ -596,7 +596,7 @@ export function WorkspaceDataBackupModal({
                 />
               </div>
               {encryptionStatus.enabled && !encryptionStatus.unlocked && (
-                <div className="p-2.5 rounded-[14px] bg-[#FBEAE5] border border-[#F5C2B8] text-[12px] text-[#A84436] font-medium">
+                <div className="p-2.5 rounded-[10px] bg-[#FBEAE5] border border-[#F5C2B8] text-[12px] text-[#A84436] font-medium">
                   Workspace encryption is locked. Unlock your workspace passphrase above before exporting so encrypted records are not omitted.
                 </div>
               )}
@@ -609,14 +609,14 @@ export function WorkspaceDataBackupModal({
                   (encryptionStatus.enabled && !encryptionStatus.unlocked)
                 }
                 onClick={handleExportBundle}
-                className="w-full min-h-[44px] px-4 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed shadow-xs"
+                className="w-full min-h-[44px] px-4 py-2 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed shadow-xs"
               >
                 <Download className="w-4 h-4" />
                 <span>Export Backup JSON</span>
               </M3RippleButton>
             </div>
 
-            <div className="p-5 rounded-[24px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3 flex flex-col justify-between">
+            <div className="p-4 sm:p-5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3 flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 text-[14px] font-heading font-bold text-[#30251F]">
                   <Upload className="w-4 h-4 text-[#DF6842]" />
@@ -639,7 +639,7 @@ export function WorkspaceDataBackupModal({
                 tone="warm"
                 disabled={isBusy}
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full min-h-[44px] px-4 py-2 bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] border border-[#EBD6C8] text-[13px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full min-h-[44px] px-4 py-2 rounded-[10px] bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] border border-[#EBD6C8] text-[13px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Upload className="w-4 h-4" />
                 <span>Select Backup .json to Import</span>
@@ -648,7 +648,7 @@ export function WorkspaceDataBackupModal({
           </div>
 
           {/* Granular Store Clear Controls */}
-          <div className="p-5 rounded-[24px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
+          <div className="p-4 sm:p-5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#2E6F4E]" />
@@ -662,7 +662,7 @@ export function WorkspaceDataBackupModal({
                     type="button"
                     tone="light"
                     onClick={() => handleClearStore('all')}
-                    className="min-h-[44px] px-4 py-1 bg-[#A84436] text-[#FFFFFF] text-[12px] font-semibold"
+                    className="min-h-[44px] px-4 py-1 rounded-[10px] bg-[#A84436] text-[#FFFFFF] text-[12px] font-semibold"
                   >
                     Confirm Clear All Data
                   </M3RippleButton>
@@ -670,7 +670,7 @@ export function WorkspaceDataBackupModal({
                     type="button"
                     tone="warm"
                     onClick={() => setConfirmClearStore(null)}
-                    className="min-h-[44px] px-3 py-1 text-[#6E584E] hover:bg-[#FCECE1] text-[12px] font-semibold"
+                    className="min-h-[44px] px-3 py-1 rounded-[10px] text-[#6E584E] hover:bg-[#FCECE1] text-[12px] font-semibold"
                   >
                     Cancel
                   </M3RippleButton>
@@ -680,7 +680,7 @@ export function WorkspaceDataBackupModal({
                   type="button"
                   tone="warm"
                   onClick={() => setConfirmClearStore('all')}
-                  className="min-h-[44px] px-4 py-1.5 bg-[#FBEAE5] hover:bg-[#f5d8cf] text-[#A84436] text-[12px] font-semibold inline-flex items-center gap-1.5"
+                  className="min-h-[44px] px-4 py-1.5 rounded-[10px] bg-[#FBEAE5] hover:bg-[#f5d8cf] text-[#A84436] text-[12px] font-semibold inline-flex items-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Clear All Workspace Data</span>
@@ -704,7 +704,7 @@ export function WorkspaceDataBackupModal({
                     type="button"
                     tone="warm"
                     onClick={() => handleClearStore(st.id)}
-                    className="min-h-[44px] px-4 py-1 bg-[#FFF8F3] hover:bg-[#FBEAE5] hover:text-[#A84436] border border-[#EBD6C8] text-[#6E584E] text-[12px] font-semibold shrink-0"
+                    className="min-h-[44px] px-4 py-1 rounded-[10px] bg-[#FFF8F3] hover:bg-[#FBEAE5] hover:text-[#A84436] border border-[#EBD6C8] text-[#6E584E] text-[12px] font-semibold shrink-0"
                   >
                     Clear
                   </M3RippleButton>
@@ -723,7 +723,7 @@ export function WorkspaceDataBackupModal({
                 type="button"
                 tone="dark"
                 onClick={onClose}
-                className="min-h-[44px] px-5 py-2 bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
+                className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold shadow-xs"
               >
                 Done
               </M3RippleButton>

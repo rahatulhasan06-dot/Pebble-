@@ -341,6 +341,7 @@ ${expandedPrompt}`,
 
     const response = await executeByokChatCompletion({
       provider: activeProfile.provider,
+      apiFormat: activeProfile.apiFormat,
       modelId: activeProfile.modelId,
       endpointUrl: activeProfile.endpointUrl,
       rawApiKey: secretBundle.rawApiKey,

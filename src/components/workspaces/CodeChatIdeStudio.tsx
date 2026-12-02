@@ -2226,8 +2226,8 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
           style={{ paddingLeft: `${depth * 14 + 10}px` }}
           className={`relative group my-0.5 py-1.5 pr-1.5 flex items-center justify-between gap-1 text-[14px] transition-colors ${
             isSelected
-              ? 'bg-[#2A2A32] text-[#FFFFFF] rounded-full font-medium'
-              : 'text-[#D4D4D8] hover:bg-[#202026] rounded-full'
+              ? 'bg-[#2A2A32] text-[#FFFFFF] rounded-[10px] font-medium'
+              : 'text-[#D4D4D8] hover:bg-[#202026] rounded-[10px]'
           }`}
         >
           {isRenaming ? (
@@ -2301,7 +2301,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                   );
                 }}
                 aria-label={`Actions for ${node.name}`}
-                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-opacity cursor-pointer ${
+                className={`w-6 h-6 rounded-[6px] flex items-center justify-center shrink-0 transition-opacity cursor-pointer ${
                   isSelected || isMenuOpen
                     ? 'opacity-100 text-[#E4E4E7] hover:bg-[#3A3A44]'
                     : 'opacity-0 group-hover:opacity-100 text-[#A1A1AA] hover:bg-[#2F2F37]'
@@ -2436,7 +2436,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                     ariaLabel="Start new chat or switch thread"
                     ariaExpanded={chatThreadMenuOpen}
                     title="Start new chat or switch thread"
-                    className="w-9 h-9 rounded-full hover:bg-[#FFF0E5] text-[#30251F] flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-9 h-9 rounded-[12px] hover:bg-[#FFF0E5] text-[#30251F] flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <Plus className="w-5 h-5" />
                   </M3RippleButton>
@@ -2449,7 +2449,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: -4 }}
                         transition={M3_SPRINGS.expressiveFastSpatial}
-                        className="origin-top-right absolute right-0 top-full mt-1.5 w-64 rounded-[22px] bg-[#241B17] text-[#FFF4EC] border border-[#46372F] shadow-2xl p-1.5 z-30 space-y-1"
+                        className="origin-top-right absolute right-0 top-full mt-1.5 w-64 rounded-[20px] bg-[#241B17] text-[#FFF4EC] border border-[#46372F] shadow-2xl p-1.5 z-30 space-y-1"
                       >
                         <button
                           type="button"
@@ -2512,7 +2512,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                 ) && (
                   <div
                     role="note"
-                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFF0E5] border border-[#F0DED2] text-[#7A6459] text-[13px] font-medium shadow-xs"
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-[12px] bg-[#FFF0E5] border border-[#F0DED2] text-[#7A6459] text-[13px] font-medium shadow-xs"
                   >
                     <Info className="w-3.5 h-3.5 text-[#DF6842] shrink-0" />
                     <span>
@@ -2782,7 +2782,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                                   );
                                 }
                               }}
-                              className="px-3 py-1.5 rounded-full bg-[#FFF0E5] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#30251F] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="px-3 py-1.5 rounded-[10px] bg-[#FFF0E5] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#30251F] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                               title="Restore app to this checkpoint"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
@@ -2815,7 +2815,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                     <div className="px-4 py-3 bg-[#FFF0E5] border-b border-[#F0DED2] flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full bg-[#F47F55] text-[#30251F] text-[11px] font-bold uppercase tracking-wider">
+                          <span className="px-2 py-0.5 rounded-[6px] bg-[#F47F55] text-[#30251F] text-[11px] font-bold uppercase tracking-wider">
                             Approval Gate
                           </span>
                           <h3 className="font-heading font-bold text-[14px] text-[#30251F]">
@@ -2832,7 +2832,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                         <button
                           type="button"
                           onClick={handleApproveAllStagedChanges}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-[12px] bg-[#2E6F4E] hover:bg-[#24593E] text-[#FFFFFF] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] bg-[#2E6F4E] hover:bg-[#24593E] text-[#FFFFFF] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <Check className="w-4 h-4" />
                           <span>Approve all ({stagedFileDiffs.length})</span>
@@ -2840,7 +2840,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                         <button
                           type="button"
                           onClick={handleRejectAllStagedChanges}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-[12px] bg-[#FBEAE5] hover:bg-[#F5C2B8] text-[#A84436] border border-[#A84436]/25 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] bg-[#FBEAE5] hover:bg-[#F5C2B8] text-[#A84436] border border-[#A84436]/25 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <X className="w-4 h-4" />
                           <span>Reject all</span>
@@ -2872,7 +2872,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                       type="button"
                       onClick={() => setSuggestionsStripVisible(false)}
                       aria-label="Dismiss suggestions"
-                      className="w-6 h-6 rounded-full hover:bg-[#FFF0E5] text-[#7A6459] hover:text-[#30251F] flex items-center justify-center cursor-pointer transition-colors"
+                      className="w-6 h-6 rounded-[8px] hover:bg-[#FFF0E5] text-[#7A6459] hover:text-[#30251F] flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2890,7 +2890,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                           setChatInput(item.prompt);
                           composerTextareaRef.current?.focus();
                         }}
-                        className="shrink-0 px-3.5 py-2 rounded-[14px] bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#E5CFC0] text-[13px] font-medium text-[#30251F] transition-colors cursor-pointer"
+                        className="shrink-0 px-3.5 py-2 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#E5CFC0] text-[13px] font-medium text-[#30251F] transition-colors cursor-pointer"
                       >
                         {item.title}
                       </button>
@@ -2936,7 +2936,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             <button
                               type="button"
                               onClick={() => handleRemoveAttachment(idx)}
-                              className="p-1 rounded-full hover:bg-[#FFE1D0] text-[#7A6459] hover:text-[#30251F] cursor-pointer"
+                              className="p-1 rounded-[6px] hover:bg-[#FFE1D0] text-[#7A6459] hover:text-[#30251F] cursor-pointer"
                               aria-label={`Remove attachment ${att.name}`}
                             >
                               <X className="w-3.5 h-3.5" />
@@ -3004,7 +3004,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                         ariaLabel="Add attachment from Drive, Upload Files, or Camera"
                         ariaExpanded={attachMenuOpen}
                         title="Add attachment"
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`w-10 h-10 rounded-[12px] flex items-center justify-center transition-colors cursor-pointer ${
                           attachMenuOpen
                             ? 'bg-[#30251F] text-[#FFFFFF]'
                             : 'hover:bg-[#FFE1D0] text-[#30251F]'
@@ -3021,7 +3021,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 4 }}
                             transition={M3_SPRINGS.expressiveFastSpatial}
-                            className="origin-bottom-left absolute left-0 bottom-full mb-2 w-48 rounded-[22px] bg-[#241B17] text-[#FFF4EC] border border-[#46372F] shadow-2xl p-1.5 z-30 space-y-0.5"
+                            className="origin-bottom-left absolute left-0 bottom-full mb-2 w-48 rounded-[20px] bg-[#241B17] text-[#FFF4EC] border border-[#46372F] shadow-2xl p-1.5 z-30 space-y-0.5"
                           >
                             <button
                               type="button"
@@ -3072,7 +3072,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                           ariaHasPopup="dialog"
                           ariaExpanded={modeMenuOpen}
                           title="Switch mode (Default, Plan, Bug Fix, Build)"
-                          className="h-9 px-3 rounded-full bg-[#FFFFFF] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="h-9 px-3 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <span>{activeModeObj.buttonLabel}</span>
                           <motion.span
@@ -3183,7 +3183,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             ? 'Stop voice dictation'
                             : 'Dictate with microphone'
                         }
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`w-10 h-10 rounded-[12px] flex items-center justify-center transition-colors cursor-pointer ${
                           isListening
                             ? 'bg-[#F47F55] text-[#30251F]'
                             : 'hover:bg-[#FFE1D0] text-[#30251F]'
@@ -3196,12 +3196,12 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                         )}
                       </button>
 
-                      {/* Circular Send or Stop Button */}
+                      {/* Concentric Send or Stop Button */}
                       {isGenerating || isAgentLoopRunning ? (
                         <button
                           type="button"
                           onClick={handleStopAgentOrGeneration}
-                          className="w-10 h-10 rounded-full bg-[#30251F] hover:bg-[#46372F] text-[#FFFFFF] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                          className="w-10 h-10 rounded-[12px] bg-[#30251F] hover:bg-[#46372F] text-[#FFFFFF] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                           aria-label="Stop generation"
                           title="Stop generation"
                         >
@@ -3213,7 +3213,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                           disabled={
                             !chatInput.trim() && attachments.length === 0
                           }
-                          className="w-10 h-10 rounded-full bg-[#F47F55] hover:bg-[#DF6842] disabled:bg-[#E5CFC0]/60 disabled:text-[#8C776B] text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                          className="w-10 h-10 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] disabled:bg-[#E5CFC0]/60 disabled:text-[#8C776B] text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                           aria-label="Send coding instruction"
                           title="Send coding instruction"
                         >
@@ -3349,7 +3349,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             )
                           }
                           aria-label="Previous tip"
-                          className="w-11 h-11 rounded-full border border-[#E5CFC0] bg-[#FFFFFF] hover:bg-[#FFF0E5] text-[#30251F] flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-2xs"
+                          className="w-11 h-11 rounded-[14px] border border-[#E5CFC0] bg-[#FFFFFF] hover:bg-[#FFF0E5] text-[#30251F] flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-2xs"
                         >
                           <ArrowLeft className="w-4 h-4" />
                         </button>
@@ -3409,7 +3409,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                                 setChatInput(activeTip.promptToAdd);
                                 focusChatComposer('Default');
                               }}
-                              className="px-4 py-2 rounded-full bg-[#FFFFFF] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                              className="px-4 py-2 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                             >
                               <Plus className="w-4 h-4 text-[#DF6842]" />
                               <span>Add to chat</span>
@@ -3425,7 +3425,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             )
                           }
                           aria-label="Next tip"
-                          className="w-11 h-11 rounded-full border border-[#E5CFC0] bg-[#FFFFFF] hover:bg-[#FFF0E5] text-[#30251F] flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-2xs"
+                          className="w-11 h-11 rounded-[14px] border border-[#E5CFC0] bg-[#FFFFFF] hover:bg-[#FFF0E5] text-[#30251F] flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-2xs"
                         >
                           <ArrowRight className="w-4 h-4" />
                         </button>
@@ -3434,7 +3434,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                       <button
                         type="button"
                         onClick={() => handleBuildInstantStarterApp()}
-                        className="px-4 py-2 rounded-full bg-[#FFF0E5] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#783D28] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="px-4 py-2 rounded-[12px] bg-[#FFF0E5] hover:bg-[#FFE1D0] border border-[#E5CFC0] text-[#783D28] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-[#DF6842]" />
                         <span>Build Instant Starter App</span>
@@ -3471,7 +3471,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                     </span>
                     {sandboxTestResult && (
                       <span
-                        className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold ${
+                        className={`px-2 py-0.5 rounded-[6px] font-mono text-[10px] font-semibold ${
                           sandboxTestResult.status === 'passed'
                             ? 'bg-[#2E6F4E]/30 text-[#86E0B4]'
                             : 'bg-[#A84436]/30 text-[#FCA5A5]'
@@ -4141,7 +4141,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                   <span className="font-heading font-bold text-[14px] text-[#30251F]">
                     Artifacts
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#F0DED2] text-[11px] font-mono text-[#783D28]">
+                  <span className="px-2 py-0.5 rounded-[6px] bg-[#FFFFFF] border border-[#F0DED2] text-[11px] font-mono text-[#783D28]">
                     ARCHITECTURE.md
                   </span>
                 </div>
@@ -4178,7 +4178,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                     morph="pill"
                     onClick={handleGenerateArchitectureWithAi}
                     disabled={isGenerating}
-                    className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#EBD6C8] disabled:opacity-60 text-[#30251F] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="px-3.5 py-1.5 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#EBD6C8] disabled:opacity-60 text-[#30251F] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     {isGenerating ? (
                       <M3WavySpinner size="xs" />
@@ -4194,7 +4194,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                     morph="pill"
                     onClick={handleApproveAndBuildPlan}
                     disabled={isGenerating}
-                    className="px-4 py-1.5 rounded-full bg-[#2E6F4E] hover:bg-[#23583D] disabled:opacity-60 text-[#FFFFFF] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                    className="px-4 py-1.5 rounded-[10px] bg-[#2E6F4E] hover:bg-[#23583D] disabled:opacity-60 text-[#FFFFFF] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Approve &amp; Build Plan</span>
@@ -4238,7 +4238,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             <h3 className="font-heading font-bold text-[15px] text-[#30251F]">
                               Compressed Cognitive State (CCS) &amp; Constitutional Memory
                             </h3>
-                            <span className="px-2 py-0.5 rounded-full bg-[#E6F4EC] text-[#2E6F4E] font-mono text-[11px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-[8px] bg-[#E6F4EC] text-[#2E6F4E] font-mono text-[11px] font-semibold">
                               ACC Active · {liveCognitiveState.savedPercent}% Context Saved
                             </span>
                           </div>
@@ -4411,7 +4411,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                             </p>
                           </div>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#FFE1D0] text-[#783D28] text-[11px] font-semibold">
+                        <span className="px-2.5 py-0.5 rounded-[8px] bg-[#FFE1D0] text-[#783D28] text-[11px] font-semibold">
                           {selectedStack}
                         </span>
                       </div>
@@ -4504,7 +4504,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                           </p>
                         </div>
                       </div>
-                      <span className="px-3 py-1 rounded-full bg-[#FFF0E5] text-[#783D28] text-[12px] font-semibold">
+                      <span className="px-3 py-1 rounded-[8px] bg-[#FFF0E5] text-[#783D28] text-[12px] font-semibold">
                         {executionStepsDraft.length} Steps
                       </span>
                     </div>
@@ -4515,7 +4515,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                           key={idx}
                           className="p-3.5 rounded-[14px] bg-[#FFF8F3] border border-[#F0DED2] flex items-start gap-3"
                         >
-                          <span className="w-6 h-6 rounded-full bg-[#FFE1D0] text-[#783D28] font-mono text-[12px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="w-6 h-6 rounded-[6px] bg-[#FFE1D0] text-[#783D28] font-mono text-[12px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                             {idx + 1}
                           </span>
                           <p className="flex-1 text-[13px] text-[#30251F] leading-relaxed">
@@ -4579,7 +4579,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                         </div>
                       </div>
 
-                      <span className="px-3 py-1 rounded-full bg-[#FFF0E5] text-[#783D28] text-[12px] font-semibold">
+                      <span className="px-3 py-1 rounded-[8px] bg-[#FFF0E5] text-[#783D28] text-[12px] font-semibold">
                         {completedTasksCount} / {architectureTasks.length}{' '}
                         Completed
                       </span>
@@ -4623,7 +4623,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                           </button>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#F0DED2] text-[11px] text-[#7A6459] hidden sm:inline">
+                            <span className="px-2 py-0.5 rounded-[6px] bg-[#FFFFFF] border border-[#F0DED2] text-[11px] text-[#7A6459] hidden sm:inline">
                               {task.category}
                             </span>
                               {!task.completed && (
@@ -4782,7 +4782,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
             onClick={() => onBackToPlayground?.()}
             aria-label="Back to Playground Directory"
             title="Back to All 11 Workspaces"
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors cursor-pointer ${
               isDarkCodebaseActive
                 ? 'bg-transparent hover:bg-[#232329] text-[#D4D4D8]'
                 : 'bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] shadow-2xs'
@@ -4792,10 +4792,10 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
           </button>
         </div>
 
-        {/* Center 4-Section Pill Dock (Chat, Preview, Code, Artifacts) */}
+        {/* Center 4-Section Concentric Dock (Chat, Preview, Code, Artifacts) */}
         <nav
           aria-label="Chat and Code workspace sections"
-          className={`mx-auto inline-flex items-center gap-1 p-1.5 rounded-full transition-colors ${
+          className={`mx-auto inline-flex items-center gap-1 p-1.5 rounded-[20px] transition-colors ${
             isDarkCodebaseActive
               ? 'bg-[#1A1A1F] border border-[#27272D]'
               : 'bg-[#FFFFFF] border border-[#F0DED2] shadow-xs'
@@ -4838,7 +4838,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                 onClick={() => setActiveSection(tab.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={tab.label}
-                className={`relative min-h-[42px] px-4 sm:px-5 py-1.5 rounded-full inline-flex items-center gap-2 text-[13px] font-semibold transition-colors cursor-pointer ${
+                className={`relative min-h-[42px] px-4 sm:px-5 py-1.5 rounded-[14px] inline-flex items-center gap-2 text-[13px] font-semibold transition-colors cursor-pointer ${
                   isDarkCodebaseActive
                     ? isActive
                       ? 'text-[#FFFFFF]'
@@ -4852,7 +4852,7 @@ Provide actionable markdown checklist items (\`- [ ] Task description\`) coverin
                   <motion.span
                     layoutId="ide-bottom-nav-pill"
                     transition={M3_SPRINGS.expressiveFastSpatial}
-                    className={`absolute inset-0 rounded-full ${
+                    className={`absolute inset-0 rounded-[14px] ${
                       isDarkCodebaseActive
                         ? 'bg-[#2C2C34] shadow-xs'
                         : 'bg-[#FFE1D0] border border-[#DF6842]/40 shadow-2xs'

@@ -22,6 +22,7 @@ import {
   loadAssetsFromIndexedDb,
 } from './indexeddb-manager';
 import { ensureAiConsent } from './ai-consent';
+import { relayJsonFetch } from './api-adapters';
 
 export type GlobalVideoWorkflowMode =
   | 'text-to-video'
@@ -712,26 +713,24 @@ class GlobalVideoJobStore {
           });
         }
 
-        const proxyRes = await fetch('/api/byok-proxy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            targetUrl: pollUrl,
-            method: 'GET',
-            headers,
-          }),
+        const env = await relayJsonFetch({
+          scope: `video_poll_${jobId}`,
+          targetUrl: pollUrl,
+          method: 'GET',
+          headers,
         });
-        const env = await proxyRes.json();
-        const pollStatus = env.status || proxyRes.status;
+        const pollStatus = env.status;
         const pollJson = env.data;
 
         if (this.cancelledFlags.get(jobId)) {
           return;
         }
 
-        if (pollStatus >= 400 || pollJson?.error) {
+        if (!env.ok || pollStatus >= 400 || pollJson?.error) {
           const msg =
-            pollJson?.error?.message || `Veo polling error (HTTP ${pollStatus})`;
+            pollJson?.error?.message ||
+            env.error ||
+            `Veo polling error (HTTP ${pollStatus})`;
           this.updateJob(jobId, { status: 'failed', errorMessage: msg });
           const failedJob = this.jobs.find((j) => j.jobId === jobId);
           if (failedJob) this.notifyEvent(failedJob);

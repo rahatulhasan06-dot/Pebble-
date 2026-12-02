@@ -6,6 +6,8 @@ export interface StreamStoreSnapshot {
   isStreaming: boolean;
   hasReceivedFirstToken: boolean;
   text: string;
+  reasoningText: string;
+  statusMessage: string | null;
   startedAtMs: number | null;
   firstTokenMs: number | null;
   maxSimulationFrameMs: number;
@@ -17,12 +19,15 @@ let currentSnapshot: StreamStoreSnapshot = {
   isStreaming: false,
   hasReceivedFirstToken: false,
   text: '',
+  reasoningText: '',
+  statusMessage: null,
   startedAtMs: null,
   firstTokenMs: null,
   maxSimulationFrameMs: 0,
 };
 
 let pendingText = '';
+let pendingReasoning = '';
 let lastFlushTime = 0;
 let rafId: number | null = null;
 let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -51,6 +56,7 @@ function flushPendingTextNow() {
   lastFlushTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (
     currentSnapshot.text !== pendingText ||
+    currentSnapshot.reasoningText !== pendingReasoning ||
     (!currentSnapshot.hasReceivedFirstToken && pendingText.length > 0)
   ) {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -66,9 +72,45 @@ function flushPendingTextNow() {
       hasReceivedFirstToken:
         currentSnapshot.hasReceivedFirstToken || pendingText.length > 0,
       text: pendingText,
+      reasoningText: pendingReasoning,
       firstTokenMs,
     };
     emitChange();
+  }
+}
+
+function scheduleThrottledFlush() {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const elapsed = now - lastFlushTime;
+  if (elapsed >= STREAM_THROTTLE_MS) {
+    if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          flushPendingTextNow();
+        });
+      }
+    } else {
+      flushPendingTextNow();
+    }
+    return;
+  }
+
+  if (timeoutId === null) {
+    const waitMs = Math.max(16, STREAM_THROTTLE_MS - elapsed);
+    timeoutId = setTimeout(() => {
+      timeoutId = null;
+      if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(() => {
+            rafId = null;
+            flushPendingTextNow();
+          });
+        }
+      } else {
+        flushPendingTextNow();
+      }
+    }, waitMs);
   }
 }
 
@@ -92,16 +134,38 @@ export const streamStore = {
     clearScheduledTimers();
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     pendingText = '';
+    pendingReasoning = '';
     lastFlushTime = 0;
     currentSnapshot = {
       isStreaming: true,
       hasReceivedFirstToken: false,
       text: '',
+      reasoningText: '',
+      statusMessage: null,
       startedAtMs: now,
       firstTokenMs: null,
       maxSimulationFrameMs: currentSnapshot.maxSimulationFrameMs,
     };
     emitChange();
+  },
+
+  setStatus(statusMessage: string | null): void {
+    if (currentSnapshot.statusMessage !== statusMessage) {
+      currentSnapshot = {
+        ...currentSnapshot,
+        statusMessage,
+      };
+      emitChange();
+    }
+  },
+
+  pushReasoning(accumulatedReasoning: string): void {
+    pendingReasoning = accumulatedReasoning;
+    if (!currentSnapshot.reasoningText && accumulatedReasoning.length > 0) {
+      flushPendingTextNow();
+      return;
+    }
+    scheduleThrottledFlush();
   },
 
   /**
@@ -130,37 +194,7 @@ export const streamStore = {
       return;
     }
 
-    const elapsed = now - lastFlushTime;
-    if (elapsed >= STREAM_THROTTLE_MS) {
-      if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
-        if (rafId === null) {
-          rafId = window.requestAnimationFrame(() => {
-            rafId = null;
-            flushPendingTextNow();
-          });
-        }
-      } else {
-        flushPendingTextNow();
-      }
-      return;
-    }
-
-    if (timeoutId === null) {
-      const waitMs = Math.max(16, STREAM_THROTTLE_MS - elapsed);
-      timeoutId = setTimeout(() => {
-        timeoutId = null;
-        if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
-          if (rafId === null) {
-            rafId = window.requestAnimationFrame(() => {
-              rafId = null;
-              flushPendingTextNow();
-            });
-          }
-        } else {
-          flushPendingTextNow();
-        }
-      }, waitMs);
-    }
+    scheduleThrottledFlush();
   },
 
   /**
@@ -173,6 +207,7 @@ export const streamStore = {
       ...currentSnapshot,
       isStreaming: false,
       text: pendingText,
+      reasoningText: pendingReasoning,
     };
     currentSnapshot = finalSnapshot;
     emitChange();
@@ -182,11 +217,14 @@ export const streamStore = {
   reset(): void {
     clearScheduledTimers();
     pendingText = '';
+    pendingReasoning = '';
     currentSnapshot = {
       ...currentSnapshot,
       isStreaming: false,
       hasReceivedFirstToken: false,
       text: '',
+      reasoningText: '',
+      statusMessage: null,
       startedAtMs: null,
     };
     emitChange();
@@ -209,6 +247,10 @@ export const streamStore = {
 
   appendChunk(accumulatedText: string): void {
     this.pushChunk(accumulatedText);
+  },
+
+  appendReasoning(accumulatedReasoning: string): void {
+    this.pushReasoning(accumulatedReasoning);
   },
 
   resetStream(): void {

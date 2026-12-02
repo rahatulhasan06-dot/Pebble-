@@ -271,6 +271,7 @@ Output your response in this exact format:
 
       const res = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         modelId: activeProfile.modelId,
         endpointUrl: activeProfile.endpointUrl,
         rawApiKey: secret.rawApiKey,
@@ -344,6 +345,7 @@ Output your response in this exact format:
       const combined = `${promptToRun}\n\n--- Test Input ---\n${testInputVarValues}`;
       const res = await executeByokChatCompletion({
         provider: activeProfile.provider,
+        apiFormat: activeProfile.apiFormat,
         modelId: activeProfile.modelId,
         endpointUrl: activeProfile.endpointUrl,
         rawApiKey: secret.rawApiKey,
@@ -360,6 +362,7 @@ Output your response in this exact format:
         creativity: 0.5,
         replyLength: 1536,
         customHeadersJson: secret.customHeadersJson,
+        optionalParamsJson: activeProfile.optionalParamsJson,
       });
       setTestOutputResult({
         content: res.content,
@@ -411,6 +414,7 @@ Output your response in this exact format:
       const [origRes, optRes] = await Promise.all([
         executeByokChatCompletion({
           provider: activeProfile.provider,
+          apiFormat: activeProfile.apiFormat,
           modelId: activeProfile.modelId,
           endpointUrl: activeProfile.endpointUrl,
           rawApiKey: secret.rawApiKey,
@@ -427,9 +431,11 @@ Output your response in this exact format:
           creativity: 0.5,
           replyLength: 1024,
           customHeadersJson: secret.customHeadersJson,
+          optionalParamsJson: activeProfile.optionalParamsJson,
         }),
         executeByokChatCompletion({
           provider: activeProfile.provider,
+          apiFormat: activeProfile.apiFormat,
           modelId: activeProfile.modelId,
           endpointUrl: activeProfile.endpointUrl,
           rawApiKey: secret.rawApiKey,
@@ -446,6 +452,7 @@ Output your response in this exact format:
           creativity: 0.5,
           replyLength: 1024,
           customHeadersJson: secret.customHeadersJson,
+          optionalParamsJson: activeProfile.optionalParamsJson,
         }),
       ]);
 
@@ -510,7 +517,7 @@ Output your response in this exact format:
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
                 placeholder="e.g., Generate multi-file TypeScript modules with strict error handling and zero hallucinations..."
-                className="w-full min-h-[44px] px-4 rounded-[16px] bg-[#FFF8F3] border border-[#E6CFC2] text-[14px] text-[#30251F] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
+                className="w-full min-h-[44px] px-4 rounded-[12px] bg-[#FFF8F3] border border-[#E6CFC2] text-[14px] text-[#30251F] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
               />
             </div>
 
@@ -557,7 +564,7 @@ Output your response in this exact format:
                   key={pill}
                   type="button"
                   onClick={() => setPromptType(pill)}
-                  className={`min-h-[44px] px-4 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[44px] px-4 py-1.5 rounded-[12px] text-[13px] font-semibold transition-colors cursor-pointer ${
                     promptType === pill
                       ? 'bg-[#F47F55] text-[#30251F] shadow-xs'
                       : 'bg-[#FFF8F3] text-[#7A6459] border border-[#E6CFC2] hover:bg-[#FCECE1]'
@@ -598,7 +605,7 @@ Output your response in this exact format:
                   key={stepLabel}
                   animate={{ scale: active ? 1 : 0.98 }}
                   transition={M3_SPRINGS.expressiveFastSpatial}
-                  className={`px-3 py-2 rounded-full border font-medium flex items-center gap-1.5 ${
+                  className={`px-3 py-2 rounded-[12px] border font-medium flex items-center gap-1.5 ${
                     active
                       ? 'bg-[#E6F4EC] border-[#2E6F4E]/30 text-[#2E6F4E]'
                       : 'bg-[#FFF8F3] border-[#EBD6C8] text-[#7A6459]'
@@ -620,7 +627,7 @@ Output your response in this exact format:
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={M3_SPRINGS.expressiveFastEffects}
-              className="p-3.5 rounded-[20px] bg-[#FBEAE5] border border-[#F5C2B8] text-[#A84436] text-[13px] font-medium"
+              className="p-3.5 rounded-[16px] bg-[#FBEAE5] border border-[#F5C2B8] text-[#A84436] text-[13px] font-medium"
             >
               {errorMessage}
             </motion.div>
@@ -644,13 +651,13 @@ Output your response in this exact format:
               value={originalPrompt}
               onChange={(e) => setOriginalPrompt(e.target.value)}
               placeholder="Paste or write your initial prompt here..."
-              className="w-full p-3.5 rounded-[16px] bg-[#FFF8F3] border border-[#E6CFC2] font-mono text-[13px] text-[#30251F] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
+              className="w-full p-3.5 rounded-[12px] bg-[#FFF8F3] border border-[#E6CFC2] font-mono text-[13px] text-[#30251F] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
             />
             <M3RippleButton
               type="button"
               disabled={isOptimizing}
               onClick={handleRunSixStepOptimizer}
-              className="w-full min-h-[46px] rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full min-h-[46px] rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Wand2 className="w-4 h-4" />
               <span>
@@ -692,7 +699,7 @@ Output your response in this exact format:
                     setCopiedOptimized(true);
                     setTimeout(() => setCopiedOptimized(false), 1800);
                   }}
-                  className="min-h-[44px] px-4 py-1 rounded-full bg-[#FFF0E5] hover:bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-4 py-1 rounded-[12px] bg-[#FFF0E5] hover:bg-[#FFE1D0] text-[#783D28] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedOptimized ? (
                     <>
@@ -714,11 +721,11 @@ Output your response in this exact format:
               value={optimizedPrompt}
               onChange={(e) => setOptimizedPrompt(e.target.value)}
               placeholder="Optimized structured prompt will appear here..."
-              className="w-full p-4 rounded-[20px] bg-[#30251F] text-[#FFF4EC] border border-[#30251F] font-mono text-[13px] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
+              className="w-full p-4 rounded-[12px] bg-[#30251F] text-[#FFF4EC] border border-[#30251F] font-mono text-[13px] focus:outline-none focus:ring-2 focus:ring-[#F47F55]"
             />
 
             {/* Cross-Workspace Handoff Action */}
-            <div className="p-3.5 rounded-[22px] bg-[#FFF0E5] border border-[#EBD6C8] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="p-3.5 rounded-[16px] bg-[#FFF0E5] border border-[#EBD6C8] flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 flex-1 min-w-[200px]">
                 <span className="text-[13px] font-semibold text-[#783D28] shrink-0">
                   Handoff to:
@@ -743,7 +750,7 @@ Output your response in this exact format:
                     (optimizedPrompt || originalPrompt).trim()
                   )
                 }
-                className="min-h-[44px] px-5 py-1.5 rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-5 py-1.5 rounded-[10px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Send to Workspace</span>
                 <ArrowRight className="w-4 h-4" />
@@ -792,7 +799,7 @@ Output your response in this exact format:
                 type="button"
                 disabled={isTestingPrompt}
                 onClick={handleTestOptimizedPrompt}
-                className="min-h-[44px] px-4 py-2 rounded-full bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#FCECE1] hover:bg-[#FFE1D0] text-[#783D28] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>
@@ -804,7 +811,7 @@ Output your response in this exact format:
                 type="button"
                 disabled={isComparingAb}
                 onClick={handleRunAbComparison}
-                className="min-h-[44px] px-5 py-2 rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <GitCompare className="w-4 h-4" />
                 <span>
@@ -910,19 +917,19 @@ Output your response in this exact format:
               value={savedPromptTitle}
               onChange={(e) => setSavedPromptTitle(e.target.value)}
               placeholder="Prompt title (e.g., Deterministic Code Reviewer v2)..."
-              className="min-h-[44px] px-3.5 rounded-[14px] bg-[#FFF8F3] border border-[#E6CFC2] text-[13px]"
+              className="min-h-[44px] px-3.5 rounded-[12px] bg-[#FFF8F3] border border-[#E6CFC2] text-[13px]"
             />
             <input
               type="text"
               value={evaluationNotes}
               onChange={(e) => setEvaluationNotes(e.target.value)}
               placeholder="Evaluation notes (e.g., Reduced latency by 18%)..."
-              className="min-h-[44px] px-3.5 rounded-[14px] bg-[#FFF8F3] border border-[#E6CFC2] text-[13px]"
+              className="min-h-[44px] px-3.5 rounded-[12px] bg-[#FFF8F3] border border-[#E6CFC2] text-[13px]"
             />
             <M3RippleButton
               type="button"
               onClick={handleSaveToPromptLibrary}
-              className="min-h-[44px] px-5 rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-5 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Save Version to Library</span>
@@ -941,7 +948,7 @@ Output your response in this exact format:
                       <span className="font-heading font-bold text-[15px] text-[#30251F]">
                         {item.name}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-[#FFE1D0] text-[#783D28]">
+                      <span className="px-2 py-0.5 rounded-[6px] text-[11px] font-mono bg-[#FFE1D0] text-[#783D28]">
                         v{item.version} · {item.promptType}
                       </span>
                       <span className="text-[12px] text-[#7A6459]">

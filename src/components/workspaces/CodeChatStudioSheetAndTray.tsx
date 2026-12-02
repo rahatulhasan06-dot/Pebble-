@@ -674,7 +674,7 @@ export function CodeChatStudioSheetAndTray({
                   type="button"
                   onClick={() => scrollTabsBar('left')}
                   aria-label="Scroll tabs left"
-                  className="w-8 h-8 rounded-full hover:bg-[#FCECE1] text-[#7A6459] hover:text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-8 h-8 rounded-[10px] hover:bg-[#FCECE1] text-[#7A6459] hover:text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -692,15 +692,15 @@ export function CodeChatStudioSheetAndTray({
                         onClick={() => onOpenSettingsTab(tab.id)}
                         className={`relative h-9 px-3.5 text-[13px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-[border-radius,color] duration-200 cursor-pointer shrink-0 ${
                           isActive
-                            ? 'rounded-full text-[#30251F]'
-                            : 'rounded-[14px] bg-[#FFFFFF]/70 hover:bg-[#FCECE1] text-[#7A6459] hover:text-[#30251F] border border-[#EBD6C8]'
+                            ? 'rounded-[12px] text-[#30251F]'
+                            : 'rounded-[12px] bg-[#FFFFFF]/70 hover:bg-[#FCECE1] text-[#7A6459] hover:text-[#30251F] border border-[#EBD6C8]'
                         }`}
                       >
                         {isActive && (
                           <motion.span
                             layoutId="studio-sheet-active-tab"
                             transition={M3_SPRINGS.expressiveFastSpatial}
-                            className="absolute inset-0 rounded-full bg-[#FFE1D0] border border-[#DF6842]/45 shadow-2xs"
+                            className="absolute inset-0 rounded-[12px] bg-[#FFE1D0] border border-[#DF6842]/45 shadow-2xs"
                             aria-hidden="true"
                           />
                         )}
@@ -719,7 +719,7 @@ export function CodeChatStudioSheetAndTray({
                   type="button"
                   onClick={() => scrollTabsBar('right')}
                   aria-label="Scroll tabs right"
-                  className="w-8 h-8 rounded-full hover:bg-[#FCECE1] text-[#7A6459] hover:text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-8 h-8 rounded-[10px] hover:bg-[#FCECE1] text-[#7A6459] hover:text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -729,7 +729,7 @@ export function CodeChatStudioSheetAndTray({
                   tone="warm"
                   onClick={onCloseSettingsSheet}
                   ariaLabel="Close settings"
-                  className="w-10 h-10 bg-[#FFFFFF] hover:bg-[#FCECE1] border border-[#EBD6C8] text-[#30251F] flex items-center justify-center shrink-0 ml-0.5"
+                  className="w-10 h-10 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FCECE1] border border-[#EBD6C8] text-[#30251F] flex items-center justify-center shrink-0 ml-0.5"
                 >
                   <X className="w-4 h-4" />
                 </M3RippleButton>
@@ -937,7 +937,7 @@ export function CodeChatStudioSheetAndTray({
                         type="button"
                         onClick={() => setGoFurtherModalOpen(true)}
                         aria-label="Configure usage and billing plan"
-                        className="w-9 h-9 rounded-full bg-[#FFF8F3] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        className="w-9 h-9 rounded-[10px] bg-[#FFF8F3] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                       >
                         <Settings className="w-4 h-4" />
                       </button>
@@ -1046,7 +1046,7 @@ export function CodeChatStudioSheetAndTray({
                         className="w-full p-3.5 rounded-[16px] bg-[#FFFFFF] border border-[#F0DED2] flex items-center justify-between gap-3 text-left cursor-pointer shadow-2xs"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-full bg-[#FFF0E5] text-[#783D28] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-[10px] bg-[#FFF0E5] text-[#783D28] flex items-center justify-center shrink-0">
                             {generalAccess === 'restricted' ? (
                               <Lock className="w-4 h-4" />
                             ) : (
@@ -1142,7 +1142,7 @@ export function CodeChatStudioSheetAndTray({
                           className="p-3 rounded-[14px] bg-[#FFFFFF] border border-[#F0DED2] flex items-center justify-between gap-3"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-full bg-[#FFE1D0] text-[#783D28] font-bold text-[12px] flex items-center justify-center shrink-0 uppercase">
+                            <div className="w-8 h-8 rounded-[8px] bg-[#FFE1D0] text-[#783D28] font-bold text-[12px] flex items-center justify-center shrink-0 uppercase">
                               {person.email.slice(0, 2)}
                             </div>
                             <span className="text-[13px] font-medium text-[#30251F] truncate">
@@ -1163,7 +1163,7 @@ export function CodeChatStudioSheetAndTray({
                       Settings
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8]">
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8]">
                       <span className="text-[14px] font-medium text-[#30251F]">
                         Default to fullscreen
                       </span>
@@ -1174,7 +1174,7 @@ export function CodeChatStudioSheetAndTray({
                       />
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-[18px] bg-[#FFFFFF] border border-[#EBD6C8]">
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-[16px] bg-[#FFFFFF] border border-[#EBD6C8]">
                       <span className="text-[14px] font-medium text-[#30251F]">
                         Include your chat history
                       </span>
@@ -1202,7 +1202,7 @@ export function CodeChatStudioSheetAndTray({
                         onShowNotice('Copied share link to clipboard');
                         setTimeout(() => setCopiedShareLink(false), 2000);
                       }}
-                      className="w-full min-h-[44px] py-3 px-4 rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
+                      className="w-full min-h-[44px] py-3 px-4 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
                     >
                       <Link2 className="w-4 h-4" />
                       <span>
@@ -1222,8 +1222,8 @@ export function CodeChatStudioSheetAndTray({
                     Publish your app
                   </h2>
 
-                  <div className="p-6 rounded-[20px] bg-[#FFFFFF] border border-[#F0DED2] text-center space-y-4 shadow-2xs">
-                    <div className="w-12 h-12 rounded-full bg-[#FFF0E5] text-[#DF6842] mx-auto flex items-center justify-center">
+                  <div className="p-6 rounded-[24px] bg-[#FFFFFF] border border-[#F0DED2] text-center space-y-4 shadow-2xs">
+                    <div className="w-12 h-12 rounded-[14px] bg-[#FFF0E5] text-[#DF6842] mx-auto flex items-center justify-center">
                       <Globe className="w-6 h-6" />
                     </div>
                     <div className="space-y-1.5">
@@ -1247,7 +1247,7 @@ export function CodeChatStudioSheetAndTray({
                           setPublishedAt(new Date().toLocaleTimeString());
                           onShowNotice('Published current app snapshot!');
                         }}
-                        className="w-full py-3 px-4 rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                        className="w-full py-3 px-4 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                       >
                         <Globe className="w-4 h-4" />
                         <span>
@@ -1261,7 +1261,7 @@ export function CodeChatStudioSheetAndTray({
                         type="button"
                         onClick={onDownloadZip}
                         disabled={filesCount === 0 || isExportingZip}
-                        className="w-full py-3 px-4 rounded-full bg-[#FFF8F3] hover:bg-[#FFF0E5] disabled:opacity-50 border border-[#F0DED2] text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                        className="w-full py-3 px-4 rounded-[12px] bg-[#FFF8F3] hover:bg-[#FFF0E5] disabled:opacity-50 border border-[#F0DED2] text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                       >
                         <Download className="w-4 h-4 text-[#783D28]" />
                         <span>
@@ -1291,7 +1291,7 @@ export function CodeChatStudioSheetAndTray({
                       value={versionSearchQuery}
                       onChange={(e) => setVersionSearchQuery(e.target.value)}
                       placeholder="Search for your prompt"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#FFFFFF] border border-[#F0DED2] text-[13px] text-[#30251F] placeholder:text-[#9C897E] focus:outline-none focus:border-[#F47F55]"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-[12px] bg-[#FFFFFF] border border-[#F0DED2] text-[13px] text-[#30251F] placeholder:text-[#9C897E] focus:outline-none focus:border-[#F47F55]"
                     />
                   </div>
 
@@ -1321,7 +1321,7 @@ export function CodeChatStudioSheetAndTray({
                                 <span className="text-[14px] font-semibold text-[#30251F] truncate">
                                   {ver.promptTitle}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-full bg-[#FFE1D0] text-[#783D28] text-[11px] font-semibold inline-flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-[6px] bg-[#FFE1D0] text-[#783D28] text-[11px] font-semibold inline-flex items-center gap-1">
                                   <Sparkles className="w-2.5 h-2.5" />
                                   <span>Agent</span>
                                 </span>
@@ -1352,7 +1352,7 @@ export function CodeChatStudioSheetAndTray({
                               onDownloadZip();
                             }}
                             title="Download version as .zip"
-                            className="w-9 h-9 rounded-full hover:bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                            className="w-9 h-9 rounded-[10px] hover:bg-[#FFE1D0] text-[#783D28] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                           >
                             <Download className="w-4 h-4" />
                           </button>
@@ -1368,7 +1368,7 @@ export function CodeChatStudioSheetAndTray({
                         onRestoreVersion(selectedVersionId);
                         onShowNotice('Restored selected app version');
                       }}
-                      className="w-full py-3 px-4 rounded-full bg-[#FFF0E5] hover:bg-[#FFE1D0] border border-[#F47F55]/50 text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      className="w-full py-3 px-4 rounded-[12px] bg-[#FFF0E5] hover:bg-[#FFE1D0] border border-[#F47F55]/50 text-[#30251F] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                     >
                       <Flag className="w-4 h-4 text-[#DF6842]" />
                       <span>Restore version</span>
@@ -1390,7 +1390,7 @@ export function CodeChatStudioSheetAndTray({
                       <button
                         type="button"
                         onClick={handleGitHubSignOut}
-                        className="px-3 py-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#7A6459] hover:text-[#30251F] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="px-3 py-1.5 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#7A6459] hover:text-[#30251F] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <LogOut className="w-3.5 h-3.5" />
                         <span>Sign out</span>
@@ -1430,9 +1430,9 @@ export function CodeChatStudioSheetAndTray({
                       <div className="relative w-18 h-18 mx-auto flex items-center justify-center">
                         <div
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#F47F55] via-[#FFE1D0] to-[#DF6842] opacity-45 blur-md"
+                          className="absolute inset-0 rounded-[18px] bg-gradient-to-tr from-[#F47F55] via-[#FFE1D0] to-[#DF6842] opacity-45 blur-md"
                         />
-                        <div className="relative w-14 h-14 rounded-full bg-[#FFF0E5] border-2 border-[#F47F55] text-[#30251F] flex items-center justify-center shadow-sm">
+                        <div className="relative w-14 h-14 rounded-[16px] bg-[#FFF0E5] border-2 border-[#F47F55] text-[#30251F] flex items-center justify-center shadow-sm">
                           <FolderGit2 className="w-6 h-6 text-[#DF6842]" />
                         </div>
                       </div>
@@ -1452,7 +1452,7 @@ export function CodeChatStudioSheetAndTray({
                           type="button"
                           onClick={handleGitHubOAuthPopup}
                           disabled={githubAuthLoading}
-                          className="w-full py-3 px-4 rounded-full bg-[#241B17] hover:bg-[#362923] disabled:opacity-60 text-[#FFF4EC] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
+                          className="w-full py-3 px-4 rounded-[12px] bg-[#241B17] hover:bg-[#362923] disabled:opacity-60 text-[#FFF4EC] font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
                         >
                           <FolderGit2 className="w-4 h-4 text-[#F47F55]" />
                           <span>
@@ -1465,7 +1465,7 @@ export function CodeChatStudioSheetAndTray({
                         <button
                           type="button"
                           onClick={() => setGithubShowPatInput((v) => !v)}
-                          className="w-full py-2.5 px-4 rounded-full bg-[#FFF8F3] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] font-semibold text-[13px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                          className="w-full py-2.5 px-4 rounded-[12px] bg-[#FFF8F3] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] font-semibold text-[13px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                         >
                           <KeyRound className="w-4 h-4 text-[#DF6842]" />
                           <span>
@@ -1548,7 +1548,7 @@ export function CodeChatStudioSheetAndTray({
                           <img
                             src={githubUser.avatar_url}
                             alt={githubUser.login}
-                            className="w-10 h-10 rounded-full border border-[#E5CFC0] shrink-0 object-cover"
+                            className="w-10 h-10 rounded-[10px] border border-[#E5CFC0] shrink-0 object-cover"
                           />
                           <div className="min-w-0">
                             <div className="text-[14px] font-bold text-[#30251F] truncate">
@@ -1565,7 +1565,7 @@ export function CodeChatStudioSheetAndTray({
                             </a>
                           </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-[#E6F4EC] text-[#2E6F4E] text-[11px] font-semibold shrink-0">
+                        <span className="px-2.5 py-1 rounded-[8px] bg-[#E6F4EC] text-[#2E6F4E] text-[11px] font-semibold shrink-0">
                           Connected
                         </span>
                       </div>
@@ -1612,7 +1612,7 @@ export function CodeChatStudioSheetAndTray({
                           <button
                             type="button"
                             onClick={() => setGithubPrivateRepo((v) => !v)}
-                            className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E5CFC0] text-[11px] font-semibold text-[#30251F] hover:bg-[#FFF0E5] cursor-pointer"
+                            className="px-2.5 py-1 rounded-[8px] bg-[#FFFFFF] border border-[#E5CFC0] text-[11px] font-semibold text-[#30251F] hover:bg-[#FFF0E5] cursor-pointer"
                           >
                             Switch to {githubPrivateRepo ? 'Public' : 'Private'}
                           </button>
@@ -1622,7 +1622,7 @@ export function CodeChatStudioSheetAndTray({
                           type="button"
                           disabled={githubSyncLoading}
                           onClick={handleCreateAndSyncGitHubRepo}
-                          className="w-full py-3 px-4 rounded-full bg-[#F47F55] hover:bg-[#DF6842] disabled:opacity-50 text-[#30251F] font-semibold text-[14px] cursor-pointer transition-colors shadow-xs"
+                          className="w-full py-3 px-4 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] disabled:opacity-50 text-[#30251F] font-semibold text-[14px] cursor-pointer transition-colors shadow-xs"
                         >
                           {githubSyncLoading
                             ? 'Syncing with GitHub...'
@@ -1673,7 +1673,7 @@ export function CodeChatStudioSheetAndTray({
                               githubSyncLoading || !githubImportTarget.trim()
                             }
                             onClick={handlePushToExistingRepo}
-                            className="py-2.5 px-3 rounded-full bg-[#30251F] hover:bg-[#46372F] disabled:opacity-50 text-[#FFF4EC] font-semibold text-[12px] cursor-pointer transition-colors"
+                            className="py-2.5 px-3 rounded-[10px] bg-[#30251F] hover:bg-[#46372F] disabled:opacity-50 text-[#FFF4EC] font-semibold text-[12px] cursor-pointer transition-colors"
                           >
                             Push files
                           </button>
@@ -1683,7 +1683,7 @@ export function CodeChatStudioSheetAndTray({
                               githubSyncLoading || !githubImportTarget.trim()
                             }
                             onClick={handlePullFromGitHubRepo}
-                            className="py-2.5 px-3 rounded-full bg-[#FFF8F3] hover:bg-[#FFF0E5] disabled:opacity-50 border border-[#F0DED2] text-[#30251F] font-semibold text-[12px] cursor-pointer transition-colors"
+                            className="py-2.5 px-3 rounded-[10px] bg-[#FFF8F3] hover:bg-[#FFF0E5] disabled:opacity-50 border border-[#F0DED2] text-[#30251F] font-semibold text-[12px] cursor-pointer transition-colors"
                           >
                             Pull into Studio
                           </button>
@@ -1698,7 +1698,7 @@ export function CodeChatStudioSheetAndTray({
                       onCloseSettingsSheet();
                       onTriggerImportZip();
                     }}
-                    className="w-full py-2.5 px-4 rounded-full bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] font-semibold text-[13px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    className="w-full py-2.5 px-4 rounded-[12px] bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] font-semibold text-[13px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
                     <Upload className="w-4 h-4 text-[#783D28]" />
                     <span>Import existing .ZIP repository</span>
@@ -1724,7 +1724,7 @@ export function CodeChatStudioSheetAndTray({
                         setIntegrationSearchQuery(e.target.value)
                       }
                       placeholder="Search integrations"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#FFFFFF] border border-[#F0DED2] text-[13px] text-[#30251F] placeholder:text-[#9C897E] focus:outline-none focus:border-[#F47F55]"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-[12px] bg-[#FFFFFF] border border-[#F0DED2] text-[13px] text-[#30251F] placeholder:text-[#9C897E] focus:outline-none focus:border-[#F47F55]"
                     />
                   </div>
 
@@ -1742,7 +1742,7 @@ export function CodeChatStudioSheetAndTray({
                                 backgroundColor: item.badgeBg,
                                 color: item.badgeColor,
                               }}
-                              className="w-10 h-10 rounded-[12px] font-mono font-bold text-[12px] flex items-center justify-center shrink-0"
+                              className="w-10 h-10 rounded-[10px] font-mono font-bold text-[12px] flex items-center justify-center shrink-0"
                             >
                               {item.badgeText}
                             </div>
@@ -1769,7 +1769,7 @@ export function CodeChatStudioSheetAndTray({
                                 return { ...prev, [item.id]: next };
                               });
                             }}
-                            className={`px-3 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
+                            className={`px-3 py-1.5 rounded-[10px] text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
                               isConnected
                                 ? 'bg-[#E6F4EC] text-[#2E6F4E] border border-[#2E6F4E]/30'
                                 : 'bg-[#FFF0E5] hover:bg-[#FFE1D0] text-[#783D28]'
@@ -1909,7 +1909,7 @@ export function CodeChatStudioSheetAndTray({
                         },
                       ])
                     }
-                    className="px-4 py-2 rounded-full bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="px-4 py-2 rounded-[10px] bg-[#FFFFFF] hover:bg-[#FFF0E5] border border-[#F0DED2] text-[#30251F] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <Plus className="w-4 h-4 text-[#DF6842]" />
                     <span>Add secret</span>
@@ -1931,7 +1931,7 @@ export function CodeChatStudioSheetAndTray({
                     onClick={() =>
                       onShowNotice('Applied secret environment changes')
                     }
-                    className="w-full min-h-[44px] py-3 px-4 rounded-full bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] cursor-pointer transition-colors shadow-xs"
+                    className="w-full min-h-[44px] py-3 px-4 rounded-[12px] bg-[#F47F55] hover:bg-[#DF6842] text-[#30251F] font-semibold text-[14px] cursor-pointer transition-colors shadow-xs"
                   >
                     Apply changes
                   </M3RippleButton>

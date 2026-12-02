@@ -69,6 +69,8 @@ export function isEndpointUrlAllowed(rawUrl: string): boolean {
   // Relative URLs for internal API routes
   if (trimmed.startsWith('/')) {
     return (
+      trimmed.startsWith('/api/ai-relay') ||
+      trimmed.startsWith('/api/v1/') ||
       trimmed.startsWith('/api/byok-proxy') ||
       trimmed.startsWith('/api/byok-media') ||
       trimmed.startsWith('/api/workspace-gateway') ||
